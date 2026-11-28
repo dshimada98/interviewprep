@@ -5,10 +5,24 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { SectionImprovement } from './sectionImprovement';
 import type { SectionScoreInput } from './sectionScoreInput';
+import type { SectionSuccess } from './sectionSuccess';
 
-export type SectionScore = SectionScoreInput & {
+export type SectionScore = SectionScoreInput & ({
+  successes: SectionSuccess[];
+  /**
+     * Original what-went-well note retained as a backup; use successes.
+     * @nullable
+     */
+  readonly went_well?: string | null;
+  improvements: SectionImprovement[];
+  /**
+     * Original section note retained only as a read-only backup; use improvements.
+     * @nullable
+     */
+  readonly to_improve?: string | null;
   id: number;
   section_name: string;
   display_order: number;
-};
+});

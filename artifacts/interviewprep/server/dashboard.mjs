@@ -91,10 +91,14 @@ export async function getDashboard(userId, database = pool, range = 'last10') {
           'note', n.note
         ) ORDER BY f.average_score, f.scored_count DESC, f.display_order, f.id), '[]'::jsonb)
         FROM focus_sections f LEFT JOIN LATERAL (
-          SELECT jsonb_build_object('text', sc.to_improve, 'session_id', c.id,
-            'session_date', c.session_date, 'prompt', c.prompt) AS note
+          SELECT jsonb_build_object(
+            'text',(SELECT string_agg(i.text,E'\\n' ORDER BY i.position,i.id) FROM section_improvements i WHERE i.section_score_id=sc.id),
+            'points',(SELECT jsonb_agg(to_jsonb(i) ORDER BY i.position,i.id) FROM
+              (SELECT id,text,position,created_at FROM section_improvements WHERE section_score_id=sc.id ORDER BY position,id LIMIT 3) i),
+            'point_count',(SELECT count(*)::int FROM section_improvements i WHERE i.section_score_id=sc.id),
+            'session_id', c.id, 'session_date', c.session_date, 'prompt', c.prompt) AS note
           FROM cases c JOIN section_scores sc ON sc.session_id = c.id
-          WHERE sc.section_id = f.id AND sc.to_improve ~ '[^[:space:]]'
+          WHERE sc.section_id = f.id AND EXISTS (SELECT 1 FROM section_improvements i WHERE i.section_score_id=sc.id)
           ORDER BY c.session_date DESC, c.created_at DESC, c.id DESC
           LIMIT 1
         ) n ON true) AS next_case_focus,

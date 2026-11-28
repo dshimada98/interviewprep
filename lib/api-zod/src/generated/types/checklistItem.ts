@@ -15,6 +15,9 @@ export interface ChecklistItem {
   /** @nullable */
   source_session_id: number | null;
   from_note: boolean;
+  from_point: boolean;
+  /** @nullable */
+  source_improvement_id: number | null;
   done: boolean;
   created_at: string;
   /** @nullable */

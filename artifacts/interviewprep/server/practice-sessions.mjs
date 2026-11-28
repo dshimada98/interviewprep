@@ -5,6 +5,7 @@ import { validateSession } from './session-validation.mjs';
 import { sessionListQuery } from './session-finder.mjs';
 import { visibleQuestionType } from './question-types.mjs';
 import { visibleCaseBook } from './case-books.mjs';
+import { improvementsSql, successesSql } from './section-improvements.mjs';
 const fields = `s.id, s.question_type_id, s.session_date::text, s.prompt, s.format,
   s.overall_score, s.duration_minutes, s.went_well, s.to_improve, s.created_at,
   q.name AS question_type_name, q.kind, s.story_id, s.case_book_id, s.case_style,
@@ -17,8 +18,9 @@ const fields = `s.id, s.question_type_id, s.session_date::text, s.prompt, s.form
   EXISTS (SELECT 1 FROM stars st WHERE st.session_id=s.id AND st.user_id=s.user_id) AS starred`;
 const notFound = res => res.status(404).json({ message: 'Session not found' });
 
-async function validated(body, res, database, userId) {
-  const result = await validateSession(body, database, userId);
+async function validated(body, res, database, userId, sessionId = null) {
+  const result = await validateSession(body, database, userId, sessionId);
+  if (result.notFound) { notFound(res); return null; }
   if (result.errors) {
     res.status(400).json({ errors: result.errors });
     return null;
@@ -49,6 +51,8 @@ async function readSession(database, sessionId, userId) {
     SELECT json_agg(json_build_object(
       'id', ss.id, 'section_id', ss.section_id, 'score', ss.score,
       'went_well', ss.went_well, 'to_improve', ss.to_improve,
+      'improvements', ${improvementsSql},
+      'successes', ${successesSql},
       'section_name', cs.name, 'display_order', cs.display_order
     ) ORDER BY cs.display_order, cs.id)
     FROM section_scores ss JOIN case_sections cs ON cs.id=ss.section_id
@@ -126,7 +130,7 @@ practiceSessions.put('/:id', async (req, res) => {
     const owned = await database.query('SELECT id FROM practice_sessions WHERE id=$1 AND user_id=$2 FOR UPDATE',
       [req.params.id, req.user.id]);
     if (!owned.rowCount) { notFound(res); return null; }
-    const data = await validated(req.body, res, database, req.user.id);
+    const data = await validated(req.body, res, database, req.user.id, req.params.id);
     if (!data) return null;
     await database.query(`UPDATE practice_sessions SET question_type_id=$3, session_date=$4, prompt=$5, format=$6,
       overall_score=$7, duration_minutes=$8, went_well=$9, to_improve=$10, story_id=$11, case_book_id=$12, case_style=$13

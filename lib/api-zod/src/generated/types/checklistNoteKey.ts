@@ -10,4 +10,7 @@ export interface ChecklistNoteKey {
   source_session_id: number;
   /** @nullable */
   section_id: number | null;
+  /** @nullable */
+  source_improvement_id: number | null;
+  from_point: boolean;
 }

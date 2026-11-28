@@ -63,7 +63,7 @@ function useInvalidate() {
 
 /* ---------------- One-tap add from a note ---------------- */
 
-export function AddNoteButton({ sessionId, sectionId, label }: { sessionId: number; sectionId: number | null; label?: string }) {
+export function AddNoteButton({ sessionId, sectionId, label, pointId }: { sessionId: number; sectionId: number | null; label?: string; pointId?: number }) {
   const q = useChecklist();
   const invalidate = useInvalidate();
   const qc = useQueryClient();
@@ -72,8 +72,10 @@ export function AddNoteButton({ sessionId, sectionId, label }: { sessionId: numb
   const create = useCreateChecklistItem({
     mutation: { mutationFn: ({ data }) => withCsrf(() => createChecklistItem(data, sessionRequestOptions())) },
   });
-  const tid = `${sessionId}-${sectionId ?? 'overall'}`;
-  const on = q.data?.note_keys.some(k => k.source_session_id === sessionId && k.section_id === sectionId);
+  const tid = `${sessionId}-${sectionId ?? 'overall'}${pointId != null ? `-point-${pointId}` : ''}`;
+  const matches = (k: ChecklistList['note_keys'][number]) => k.source_session_id === sessionId &&
+    (pointId != null ? k.source_improvement_id === pointId : !k.from_point && k.section_id === sectionId);
+  const on = q.data?.note_keys.some(matches);
 
   if (on) {
     return (
@@ -85,10 +87,10 @@ export function AddNoteButton({ sessionId, sectionId, label }: { sessionId: numb
   }
   function add() {
     setErr('');
-    create.mutate({ data: { source_session_id: sessionId, section_id: sectionId } }, {
+    create.mutate({ data: { source_session_id: sessionId, section_id: sectionId, source_improvement_id: pointId } }, {
       onSuccess: item => {
-        qc.setQueryData<ChecklistList>(checklistKey(user?.id), old => old && !old.note_keys.some(k => k.source_session_id === sessionId && k.section_id === sectionId)
-          ? { ...old, note_keys: [...old.note_keys, { source_session_id: sessionId, section_id: sectionId }], open: item.done || old.open.some(x => x.id === item.id) ? old.open : [item, ...old.open] }
+        qc.setQueryData<ChecklistList>(checklistKey(user?.id), old => old && !old.note_keys.some(matches)
+          ? { ...old, note_keys: [...old.note_keys, { source_session_id: sessionId, section_id: sectionId, source_improvement_id: pointId ?? null, from_point: pointId != null }], open: item.done || old.open.some(x => x.id === item.id) ? old.open : [item, ...old.open] }
           : old);
         void invalidate();
       },
@@ -210,7 +212,8 @@ export function ChecklistCard() {
   function saveText(item: ChecklistItem, t: string, done: () => void, fail: (m: string) => void) {
     const v = t.trim();
     if (!v) return fail(BLANK_MSG);
-    if (v.length > MAX) return fail(LONG_MSG);
+    const max = item.from_point ? 300 : MAX;
+    if ([...v].length > max) return fail(`Please keep it under ${max} characters.`);
     setBusyId(item.id, true);
     update.mutate({ id: item.id, data: { text: v } }, {
       onSuccess: saved => {
@@ -378,7 +381,7 @@ function Row({ item, busy, rowErr, onToggle, onDelete, onSave }: {
                 <button type="submit" disabled={b} data-testid={`button-save-edit-${item.id}`} className="ip-focus min-h-11 px-4 rounded-lg text-sm font-semibold text-white inline-flex items-center gap-2 disabled:opacity-70" style={{ background: 'var(--navy)' }}>
                   {b && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}Save</button>
                 <button type="button" disabled={b} onClick={close} data-testid={`button-cancel-edit-${item.id}`} className="ip-focus min-h-11 px-4 rounded-lg border bg-white text-sm font-semibold">Cancel</button>
-                <span className="ml-auto text-xs tabular-nums text-muted-foreground">{draft.trim().length}/{MAX}</span>
+                <span className="ml-auto text-xs tabular-nums text-muted-foreground">{[...draft.trim()].length}/{item.from_point ? 300 : MAX}</span>
               </div>
             </form>
           ) : (

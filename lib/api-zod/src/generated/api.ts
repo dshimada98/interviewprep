@@ -19,6 +19,8 @@ export const GetChecklistResponse = zod.object({
   "section_id": zod.number().int().nullable(),
   "source_session_id": zod.number().int().nullable(),
   "from_note": zod.boolean(),
+  "from_point": zod.boolean(),
+  "source_improvement_id": zod.number().int().nullable(),
   "done": zod.boolean(),
   "created_at": zod.string(),
   "done_at": zod.string().nullable(),
@@ -33,6 +35,8 @@ export const GetChecklistResponse = zod.object({
   "section_id": zod.number().int().nullable(),
   "source_session_id": zod.number().int().nullable(),
   "from_note": zod.boolean(),
+  "from_point": zod.boolean(),
+  "source_improvement_id": zod.number().int().nullable(),
   "done": zod.boolean(),
   "created_at": zod.string(),
   "done_at": zod.string().nullable(),
@@ -43,7 +47,9 @@ export const GetChecklistResponse = zod.object({
   "completed_count": zod.number().int(),
   "note_keys": zod.array(zod.object({
   "source_session_id": zod.number().int(),
-  "section_id": zod.number().int().nullable()
+  "section_id": zod.number().int().nullable(),
+  "source_improvement_id": zod.number().int().nullable(),
+  "from_point": zod.boolean()
 }))
 })
 
@@ -55,7 +61,8 @@ export const createChecklistItemBodyTextMax = 200;
 export const CreateChecklistItemBody = zod.object({
   "text": zod.string().max(createChecklistItemBodyTextMax).optional(),
   "section_id": zod.number().int().nullish(),
-  "source_session_id": zod.number().int().nullish()
+  "source_session_id": zod.number().int().nullish(),
+  "source_improvement_id": zod.number().int().nullish()
 })
 
 export const CreateChecklistItemResponse = zod.object({
@@ -65,6 +72,8 @@ export const CreateChecklistItemResponse = zod.object({
   "section_id": zod.number().int().nullable(),
   "source_session_id": zod.number().int().nullable(),
   "from_note": zod.boolean(),
+  "from_point": zod.boolean(),
+  "source_improvement_id": zod.number().int().nullable(),
   "done": zod.boolean(),
   "created_at": zod.string(),
   "done_at": zod.string().nullable(),
@@ -81,12 +90,12 @@ export const UpdateChecklistItemParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
-export const updateChecklistItemBodyTextMax = 200;
+export const updateChecklistItemBodyTextMax = 300;
 
 
 
 export const UpdateChecklistItemBody = zod.object({
-  "text": zod.string().max(updateChecklistItemBodyTextMax).optional(),
+  "text": zod.string().max(updateChecklistItemBodyTextMax).optional().describe('Point-origin items allow 300 characters; other items retain the 200-character limit.'),
   "done": zod.boolean().optional()
 })
 
@@ -97,6 +106,8 @@ export const UpdateChecklistItemResponse = zod.object({
   "section_id": zod.number().int().nullable(),
   "source_session_id": zod.number().int().nullable(),
   "from_note": zod.boolean(),
+  "from_point": zod.boolean(),
+  "source_improvement_id": zod.number().int().nullable(),
   "done": zod.boolean(),
   "created_at": zod.string(),
   "done_at": zod.string().nullable(),
@@ -347,6 +358,12 @@ export const GetDashboardQueryParams = zod.object({
   "range": zod.enum(['last10', 'all']).default(getDashboardQueryRangeDefault)
 })
 
+export const getDashboardResponseNextCaseFocusItemNotePointsItemOneIdMax = 2147483647;
+
+export const getDashboardResponseNextCaseFocusItemNotePointsItemOneTextMax = 300;
+
+export const getDashboardResponseNextCaseFocusItemNotePointsMax = 3;
+
 export const getDashboardResponseNextCaseFocusMax = 2;
 
 
@@ -405,7 +422,16 @@ export const GetDashboardResponse = zod.object({
   "scored_count": zod.number().int().describe('Number of cases in the window that scored this section; excludes N/A.'),
   "case_count": zod.number().int().describe('Number of cases in the window, at most five; used for the last N cases label.'),
   "note": zod.object({
-  "text": zod.string(),
+  "points": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(getDashboardResponseNextCaseFocusItemNotePointsItemOneIdMax).describe('Retain the ID of an existing point when editing; omit for a new point.'),
+  "text": zod.string().max(getDashboardResponseNextCaseFocusItemNotePointsItemOneTextMax)
+}).and(zod.object({
+  "id": zod.number().int(),
+  "position": zod.number().int(),
+  "created_at": zod.string()
+}))).max(getDashboardResponseNextCaseFocusItemNotePointsMax),
+  "point_count": zod.number().int().describe('Total points in this source section; points contains only the first three.'),
+  "text": zod.string().describe('Plain-text joined points for the Excel summary.'),
   "session_id": zod.number().int(),
   "session_date": zod.coerce.date(),
   "prompt": zod.string()
@@ -537,9 +563,13 @@ export const listSessionsResponseSessionsItemOneSectionScoresItemSectionIdMax = 
 
 export const listSessionsResponseSessionsItemOneSectionScoresItemScoreMax = 5;
 
-export const listSessionsResponseSessionsItemOneSectionScoresItemWentWellMax = 4000;
+export const listSessionsResponseSessionsItemOneSectionScoresItemSuccessesItemIdMax = 2147483647;
 
-export const listSessionsResponseSessionsItemOneSectionScoresItemToImproveMax = 4000;
+export const listSessionsResponseSessionsItemOneSectionScoresItemSuccessesItemTextMax = 300;
+
+export const listSessionsResponseSessionsItemOneSectionScoresItemImprovementsItemIdMax = 2147483647;
+
+export const listSessionsResponseSessionsItemOneSectionScoresItemImprovementsItemTextMax = 300;
 
 export const listSessionsResponseSessionsItemOneSessionDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const listSessionsResponseSessionsItemOneQuestionTypeIdMax = 2147483647;
@@ -565,8 +595,14 @@ export const ListSessionsResponse = zod.object({
   "section_scores": zod.array(zod.object({
   "section_id": zod.number().int().min(1).max(listSessionsResponseSessionsItemOneSectionScoresItemSectionIdMax),
   "score": zod.number().int().min(1).max(listSessionsResponseSessionsItemOneSectionScoresItemScoreMax),
-  "went_well": zod.string().max(listSessionsResponseSessionsItemOneSectionScoresItemWentWellMax).nullish(),
-  "to_improve": zod.string().max(listSessionsResponseSessionsItemOneSectionScoresItemToImproveMax).nullish()
+  "successes": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(listSessionsResponseSessionsItemOneSectionScoresItemSuccessesItemIdMax).optional(),
+  "text": zod.string().max(listSessionsResponseSessionsItemOneSectionScoresItemSuccessesItemTextMax)
+})).optional().describe('Ordered what-went-well points; at most 15 nonblank points.'),
+  "improvements": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(listSessionsResponseSessionsItemOneSectionScoresItemImprovementsItemIdMax).optional().describe('Retain the ID of an existing point when editing; omit for a new point.'),
+  "text": zod.string().max(listSessionsResponseSessionsItemOneSectionScoresItemImprovementsItemTextMax)
+})).optional().describe('Ordered points; empty text is ignored, at most 15 nonblank points.')
 })).optional().describe('Scored sections only; omit N/A sections. Empty or omitted replaces all scores with none. Nonempty scores are rejected for behavioral sessions. Sections must exist and cannot repeat.'),
   "session_date": zod.string().regex(listSessionsResponseSessionsItemOneSessionDateRegExp).describe('Required valid calendar date, not in the future.'),
   "question_type_id": zod.number().int().min(1).max(listSessionsResponseSessionsItemOneQuestionTypeIdMax),
@@ -602,9 +638,13 @@ export const createSessionBodySectionScoresItemSectionIdMax = 2147483647;
 
 export const createSessionBodySectionScoresItemScoreMax = 5;
 
-export const createSessionBodySectionScoresItemWentWellMax = 4000;
+export const createSessionBodySectionScoresItemSuccessesItemIdMax = 2147483647;
 
-export const createSessionBodySectionScoresItemToImproveMax = 4000;
+export const createSessionBodySectionScoresItemSuccessesItemTextMax = 300;
+
+export const createSessionBodySectionScoresItemImprovementsItemIdMax = 2147483647;
+
+export const createSessionBodySectionScoresItemImprovementsItemTextMax = 300;
 
 export const createSessionBodySessionDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const createSessionBodyQuestionTypeIdMax = 2147483647;
@@ -629,8 +669,14 @@ export const CreateSessionBody = zod.object({
   "section_scores": zod.array(zod.object({
   "section_id": zod.number().int().min(1).max(createSessionBodySectionScoresItemSectionIdMax),
   "score": zod.number().int().min(1).max(createSessionBodySectionScoresItemScoreMax),
-  "went_well": zod.string().max(createSessionBodySectionScoresItemWentWellMax).nullish(),
-  "to_improve": zod.string().max(createSessionBodySectionScoresItemToImproveMax).nullish()
+  "successes": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(createSessionBodySectionScoresItemSuccessesItemIdMax).optional(),
+  "text": zod.string().max(createSessionBodySectionScoresItemSuccessesItemTextMax)
+})).optional().describe('Ordered what-went-well points; at most 15 nonblank points.'),
+  "improvements": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(createSessionBodySectionScoresItemImprovementsItemIdMax).optional().describe('Retain the ID of an existing point when editing; omit for a new point.'),
+  "text": zod.string().max(createSessionBodySectionScoresItemImprovementsItemTextMax)
+})).optional().describe('Ordered points; empty text is ignored, at most 15 nonblank points.')
 })).optional().describe('Scored sections only; omit N/A sections. Empty or omitted replaces all scores with none. Nonempty scores are rejected for behavioral sessions. Sections must exist and cannot repeat.'),
   "session_date": zod.string().regex(createSessionBodySessionDateRegExp).describe('Required valid calendar date, not in the future.'),
   "question_type_id": zod.number().int().min(1).max(createSessionBodyQuestionTypeIdMax),
@@ -652,9 +698,13 @@ export const createSessionResponseOneOneSectionScoresItemSectionIdMax = 21474836
 
 export const createSessionResponseOneOneSectionScoresItemScoreMax = 5;
 
-export const createSessionResponseOneOneSectionScoresItemWentWellMax = 4000;
+export const createSessionResponseOneOneSectionScoresItemSuccessesItemIdMax = 2147483647;
 
-export const createSessionResponseOneOneSectionScoresItemToImproveMax = 4000;
+export const createSessionResponseOneOneSectionScoresItemSuccessesItemTextMax = 300;
+
+export const createSessionResponseOneOneSectionScoresItemImprovementsItemIdMax = 2147483647;
+
+export const createSessionResponseOneOneSectionScoresItemImprovementsItemTextMax = 300;
 
 export const createSessionResponseOneOneSessionDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const createSessionResponseOneOneQuestionTypeIdMax = 2147483647;
@@ -673,9 +723,21 @@ export const createSessionResponseTwoSectionScoresItemOneSectionIdMax = 21474836
 
 export const createSessionResponseTwoSectionScoresItemOneScoreMax = 5;
 
-export const createSessionResponseTwoSectionScoresItemOneWentWellMax = 4000;
+export const createSessionResponseTwoSectionScoresItemOneSuccessesItemIdMax = 2147483647;
 
-export const createSessionResponseTwoSectionScoresItemOneToImproveMax = 4000;
+export const createSessionResponseTwoSectionScoresItemOneSuccessesItemTextMax = 300;
+
+export const createSessionResponseTwoSectionScoresItemOneImprovementsItemIdMax = 2147483647;
+
+export const createSessionResponseTwoSectionScoresItemOneImprovementsItemTextMax = 300;
+
+export const createSessionResponseTwoSectionScoresItemTwoSuccessesItemOneIdMax = 2147483647;
+
+export const createSessionResponseTwoSectionScoresItemTwoSuccessesItemOneTextMax = 300;
+
+export const createSessionResponseTwoSectionScoresItemTwoImprovementsItemOneIdMax = 2147483647;
+
+export const createSessionResponseTwoSectionScoresItemTwoImprovementsItemOneTextMax = 300;
 
 
 
@@ -687,8 +749,14 @@ export const CreateSessionResponse = zod.object({
   "section_scores": zod.array(zod.object({
   "section_id": zod.number().int().min(1).max(createSessionResponseOneOneSectionScoresItemSectionIdMax),
   "score": zod.number().int().min(1).max(createSessionResponseOneOneSectionScoresItemScoreMax),
-  "went_well": zod.string().max(createSessionResponseOneOneSectionScoresItemWentWellMax).nullish(),
-  "to_improve": zod.string().max(createSessionResponseOneOneSectionScoresItemToImproveMax).nullish()
+  "successes": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(createSessionResponseOneOneSectionScoresItemSuccessesItemIdMax).optional(),
+  "text": zod.string().max(createSessionResponseOneOneSectionScoresItemSuccessesItemTextMax)
+})).optional().describe('Ordered what-went-well points; at most 15 nonblank points.'),
+  "improvements": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(createSessionResponseOneOneSectionScoresItemImprovementsItemIdMax).optional().describe('Retain the ID of an existing point when editing; omit for a new point.'),
+  "text": zod.string().max(createSessionResponseOneOneSectionScoresItemImprovementsItemTextMax)
+})).optional().describe('Ordered points; empty text is ignored, at most 15 nonblank points.')
 })).optional().describe('Scored sections only; omit N/A sections. Empty or omitted replaces all scores with none. Nonempty scores are rejected for behavioral sessions. Sections must exist and cannot repeat.'),
   "session_date": zod.string().regex(createSessionResponseOneOneSessionDateRegExp).describe('Required valid calendar date, not in the future.'),
   "question_type_id": zod.number().int().min(1).max(createSessionResponseOneOneQuestionTypeIdMax),
@@ -713,9 +781,33 @@ export const CreateSessionResponse = zod.object({
   "section_scores": zod.array(zod.object({
   "section_id": zod.number().int().min(1).max(createSessionResponseTwoSectionScoresItemOneSectionIdMax),
   "score": zod.number().int().min(1).max(createSessionResponseTwoSectionScoresItemOneScoreMax),
-  "went_well": zod.string().max(createSessionResponseTwoSectionScoresItemOneWentWellMax).nullish(),
-  "to_improve": zod.string().max(createSessionResponseTwoSectionScoresItemOneToImproveMax).nullish()
+  "successes": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(createSessionResponseTwoSectionScoresItemOneSuccessesItemIdMax).optional(),
+  "text": zod.string().max(createSessionResponseTwoSectionScoresItemOneSuccessesItemTextMax)
+})).describe('Ordered what-went-well points; at most 15 nonblank points.'),
+  "improvements": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(createSessionResponseTwoSectionScoresItemOneImprovementsItemIdMax).optional().describe('Retain the ID of an existing point when editing; omit for a new point.'),
+  "text": zod.string().max(createSessionResponseTwoSectionScoresItemOneImprovementsItemTextMax)
+})).describe('Ordered points; empty text is ignored, at most 15 nonblank points.')
 }).and(zod.object({
+  "successes": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(createSessionResponseTwoSectionScoresItemTwoSuccessesItemOneIdMax),
+  "text": zod.string().max(createSessionResponseTwoSectionScoresItemTwoSuccessesItemOneTextMax)
+}).and(zod.object({
+  "id": zod.number().int(),
+  "position": zod.number().int(),
+  "created_at": zod.string()
+}))),
+  "went_well": zod.string().nullish().describe('Original what-went-well note retained as a backup; use successes.'),
+  "improvements": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(createSessionResponseTwoSectionScoresItemTwoImprovementsItemOneIdMax).describe('Retain the ID of an existing point when editing; omit for a new point.'),
+  "text": zod.string().max(createSessionResponseTwoSectionScoresItemTwoImprovementsItemOneTextMax)
+}).and(zod.object({
+  "id": zod.number().int(),
+  "position": zod.number().int(),
+  "created_at": zod.string()
+}))),
+  "to_improve": zod.string().nullish().describe('Original section note retained only as a read-only backup; use improvements.'),
   "id": zod.number().int(),
   "section_name": zod.string(),
   "display_order": zod.number().int()
@@ -757,9 +849,13 @@ export const getSessionResponseOneOneSectionScoresItemSectionIdMax = 2147483647;
 
 export const getSessionResponseOneOneSectionScoresItemScoreMax = 5;
 
-export const getSessionResponseOneOneSectionScoresItemWentWellMax = 4000;
+export const getSessionResponseOneOneSectionScoresItemSuccessesItemIdMax = 2147483647;
 
-export const getSessionResponseOneOneSectionScoresItemToImproveMax = 4000;
+export const getSessionResponseOneOneSectionScoresItemSuccessesItemTextMax = 300;
+
+export const getSessionResponseOneOneSectionScoresItemImprovementsItemIdMax = 2147483647;
+
+export const getSessionResponseOneOneSectionScoresItemImprovementsItemTextMax = 300;
 
 export const getSessionResponseOneOneSessionDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const getSessionResponseOneOneQuestionTypeIdMax = 2147483647;
@@ -778,9 +874,21 @@ export const getSessionResponseTwoSectionScoresItemOneSectionIdMax = 2147483647;
 
 export const getSessionResponseTwoSectionScoresItemOneScoreMax = 5;
 
-export const getSessionResponseTwoSectionScoresItemOneWentWellMax = 4000;
+export const getSessionResponseTwoSectionScoresItemOneSuccessesItemIdMax = 2147483647;
 
-export const getSessionResponseTwoSectionScoresItemOneToImproveMax = 4000;
+export const getSessionResponseTwoSectionScoresItemOneSuccessesItemTextMax = 300;
+
+export const getSessionResponseTwoSectionScoresItemOneImprovementsItemIdMax = 2147483647;
+
+export const getSessionResponseTwoSectionScoresItemOneImprovementsItemTextMax = 300;
+
+export const getSessionResponseTwoSectionScoresItemTwoSuccessesItemOneIdMax = 2147483647;
+
+export const getSessionResponseTwoSectionScoresItemTwoSuccessesItemOneTextMax = 300;
+
+export const getSessionResponseTwoSectionScoresItemTwoImprovementsItemOneIdMax = 2147483647;
+
+export const getSessionResponseTwoSectionScoresItemTwoImprovementsItemOneTextMax = 300;
 
 
 
@@ -792,8 +900,14 @@ export const GetSessionResponse = zod.object({
   "section_scores": zod.array(zod.object({
   "section_id": zod.number().int().min(1).max(getSessionResponseOneOneSectionScoresItemSectionIdMax),
   "score": zod.number().int().min(1).max(getSessionResponseOneOneSectionScoresItemScoreMax),
-  "went_well": zod.string().max(getSessionResponseOneOneSectionScoresItemWentWellMax).nullish(),
-  "to_improve": zod.string().max(getSessionResponseOneOneSectionScoresItemToImproveMax).nullish()
+  "successes": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(getSessionResponseOneOneSectionScoresItemSuccessesItemIdMax).optional(),
+  "text": zod.string().max(getSessionResponseOneOneSectionScoresItemSuccessesItemTextMax)
+})).optional().describe('Ordered what-went-well points; at most 15 nonblank points.'),
+  "improvements": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(getSessionResponseOneOneSectionScoresItemImprovementsItemIdMax).optional().describe('Retain the ID of an existing point when editing; omit for a new point.'),
+  "text": zod.string().max(getSessionResponseOneOneSectionScoresItemImprovementsItemTextMax)
+})).optional().describe('Ordered points; empty text is ignored, at most 15 nonblank points.')
 })).optional().describe('Scored sections only; omit N/A sections. Empty or omitted replaces all scores with none. Nonempty scores are rejected for behavioral sessions. Sections must exist and cannot repeat.'),
   "session_date": zod.string().regex(getSessionResponseOneOneSessionDateRegExp).describe('Required valid calendar date, not in the future.'),
   "question_type_id": zod.number().int().min(1).max(getSessionResponseOneOneQuestionTypeIdMax),
@@ -818,9 +932,33 @@ export const GetSessionResponse = zod.object({
   "section_scores": zod.array(zod.object({
   "section_id": zod.number().int().min(1).max(getSessionResponseTwoSectionScoresItemOneSectionIdMax),
   "score": zod.number().int().min(1).max(getSessionResponseTwoSectionScoresItemOneScoreMax),
-  "went_well": zod.string().max(getSessionResponseTwoSectionScoresItemOneWentWellMax).nullish(),
-  "to_improve": zod.string().max(getSessionResponseTwoSectionScoresItemOneToImproveMax).nullish()
+  "successes": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(getSessionResponseTwoSectionScoresItemOneSuccessesItemIdMax).optional(),
+  "text": zod.string().max(getSessionResponseTwoSectionScoresItemOneSuccessesItemTextMax)
+})).describe('Ordered what-went-well points; at most 15 nonblank points.'),
+  "improvements": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(getSessionResponseTwoSectionScoresItemOneImprovementsItemIdMax).optional().describe('Retain the ID of an existing point when editing; omit for a new point.'),
+  "text": zod.string().max(getSessionResponseTwoSectionScoresItemOneImprovementsItemTextMax)
+})).describe('Ordered points; empty text is ignored, at most 15 nonblank points.')
 }).and(zod.object({
+  "successes": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(getSessionResponseTwoSectionScoresItemTwoSuccessesItemOneIdMax),
+  "text": zod.string().max(getSessionResponseTwoSectionScoresItemTwoSuccessesItemOneTextMax)
+}).and(zod.object({
+  "id": zod.number().int(),
+  "position": zod.number().int(),
+  "created_at": zod.string()
+}))),
+  "went_well": zod.string().nullish().describe('Original what-went-well note retained as a backup; use successes.'),
+  "improvements": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(getSessionResponseTwoSectionScoresItemTwoImprovementsItemOneIdMax).describe('Retain the ID of an existing point when editing; omit for a new point.'),
+  "text": zod.string().max(getSessionResponseTwoSectionScoresItemTwoImprovementsItemOneTextMax)
+}).and(zod.object({
+  "id": zod.number().int(),
+  "position": zod.number().int(),
+  "created_at": zod.string()
+}))),
+  "to_improve": zod.string().nullish().describe('Original section note retained only as a read-only backup; use improvements.'),
   "id": zod.number().int(),
   "section_name": zod.string(),
   "display_order": zod.number().int()
@@ -842,9 +980,13 @@ export const updateSessionBodySectionScoresItemSectionIdMax = 2147483647;
 
 export const updateSessionBodySectionScoresItemScoreMax = 5;
 
-export const updateSessionBodySectionScoresItemWentWellMax = 4000;
+export const updateSessionBodySectionScoresItemSuccessesItemIdMax = 2147483647;
 
-export const updateSessionBodySectionScoresItemToImproveMax = 4000;
+export const updateSessionBodySectionScoresItemSuccessesItemTextMax = 300;
+
+export const updateSessionBodySectionScoresItemImprovementsItemIdMax = 2147483647;
+
+export const updateSessionBodySectionScoresItemImprovementsItemTextMax = 300;
 
 export const updateSessionBodySessionDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const updateSessionBodyQuestionTypeIdMax = 2147483647;
@@ -869,8 +1011,14 @@ export const UpdateSessionBody = zod.object({
   "section_scores": zod.array(zod.object({
   "section_id": zod.number().int().min(1).max(updateSessionBodySectionScoresItemSectionIdMax),
   "score": zod.number().int().min(1).max(updateSessionBodySectionScoresItemScoreMax),
-  "went_well": zod.string().max(updateSessionBodySectionScoresItemWentWellMax).nullish(),
-  "to_improve": zod.string().max(updateSessionBodySectionScoresItemToImproveMax).nullish()
+  "successes": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(updateSessionBodySectionScoresItemSuccessesItemIdMax).optional(),
+  "text": zod.string().max(updateSessionBodySectionScoresItemSuccessesItemTextMax)
+})).optional().describe('Ordered what-went-well points; at most 15 nonblank points.'),
+  "improvements": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(updateSessionBodySectionScoresItemImprovementsItemIdMax).optional().describe('Retain the ID of an existing point when editing; omit for a new point.'),
+  "text": zod.string().max(updateSessionBodySectionScoresItemImprovementsItemTextMax)
+})).optional().describe('Ordered points; empty text is ignored, at most 15 nonblank points.')
 })).optional().describe('Scored sections only; omit N/A sections. Empty or omitted replaces all scores with none. Nonempty scores are rejected for behavioral sessions. Sections must exist and cannot repeat.'),
   "session_date": zod.string().regex(updateSessionBodySessionDateRegExp).describe('Required valid calendar date, not in the future.'),
   "question_type_id": zod.number().int().min(1).max(updateSessionBodyQuestionTypeIdMax),
@@ -892,9 +1040,13 @@ export const updateSessionResponseOneOneSectionScoresItemSectionIdMax = 21474836
 
 export const updateSessionResponseOneOneSectionScoresItemScoreMax = 5;
 
-export const updateSessionResponseOneOneSectionScoresItemWentWellMax = 4000;
+export const updateSessionResponseOneOneSectionScoresItemSuccessesItemIdMax = 2147483647;
 
-export const updateSessionResponseOneOneSectionScoresItemToImproveMax = 4000;
+export const updateSessionResponseOneOneSectionScoresItemSuccessesItemTextMax = 300;
+
+export const updateSessionResponseOneOneSectionScoresItemImprovementsItemIdMax = 2147483647;
+
+export const updateSessionResponseOneOneSectionScoresItemImprovementsItemTextMax = 300;
 
 export const updateSessionResponseOneOneSessionDateRegExp = new RegExp('^\\d{4}-\\d{2}-\\d{2}$');
 export const updateSessionResponseOneOneQuestionTypeIdMax = 2147483647;
@@ -913,9 +1065,21 @@ export const updateSessionResponseTwoSectionScoresItemOneSectionIdMax = 21474836
 
 export const updateSessionResponseTwoSectionScoresItemOneScoreMax = 5;
 
-export const updateSessionResponseTwoSectionScoresItemOneWentWellMax = 4000;
+export const updateSessionResponseTwoSectionScoresItemOneSuccessesItemIdMax = 2147483647;
 
-export const updateSessionResponseTwoSectionScoresItemOneToImproveMax = 4000;
+export const updateSessionResponseTwoSectionScoresItemOneSuccessesItemTextMax = 300;
+
+export const updateSessionResponseTwoSectionScoresItemOneImprovementsItemIdMax = 2147483647;
+
+export const updateSessionResponseTwoSectionScoresItemOneImprovementsItemTextMax = 300;
+
+export const updateSessionResponseTwoSectionScoresItemTwoSuccessesItemOneIdMax = 2147483647;
+
+export const updateSessionResponseTwoSectionScoresItemTwoSuccessesItemOneTextMax = 300;
+
+export const updateSessionResponseTwoSectionScoresItemTwoImprovementsItemOneIdMax = 2147483647;
+
+export const updateSessionResponseTwoSectionScoresItemTwoImprovementsItemOneTextMax = 300;
 
 
 
@@ -927,8 +1091,14 @@ export const UpdateSessionResponse = zod.object({
   "section_scores": zod.array(zod.object({
   "section_id": zod.number().int().min(1).max(updateSessionResponseOneOneSectionScoresItemSectionIdMax),
   "score": zod.number().int().min(1).max(updateSessionResponseOneOneSectionScoresItemScoreMax),
-  "went_well": zod.string().max(updateSessionResponseOneOneSectionScoresItemWentWellMax).nullish(),
-  "to_improve": zod.string().max(updateSessionResponseOneOneSectionScoresItemToImproveMax).nullish()
+  "successes": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(updateSessionResponseOneOneSectionScoresItemSuccessesItemIdMax).optional(),
+  "text": zod.string().max(updateSessionResponseOneOneSectionScoresItemSuccessesItemTextMax)
+})).optional().describe('Ordered what-went-well points; at most 15 nonblank points.'),
+  "improvements": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(updateSessionResponseOneOneSectionScoresItemImprovementsItemIdMax).optional().describe('Retain the ID of an existing point when editing; omit for a new point.'),
+  "text": zod.string().max(updateSessionResponseOneOneSectionScoresItemImprovementsItemTextMax)
+})).optional().describe('Ordered points; empty text is ignored, at most 15 nonblank points.')
 })).optional().describe('Scored sections only; omit N/A sections. Empty or omitted replaces all scores with none. Nonempty scores are rejected for behavioral sessions. Sections must exist and cannot repeat.'),
   "session_date": zod.string().regex(updateSessionResponseOneOneSessionDateRegExp).describe('Required valid calendar date, not in the future.'),
   "question_type_id": zod.number().int().min(1).max(updateSessionResponseOneOneQuestionTypeIdMax),
@@ -953,9 +1123,33 @@ export const UpdateSessionResponse = zod.object({
   "section_scores": zod.array(zod.object({
   "section_id": zod.number().int().min(1).max(updateSessionResponseTwoSectionScoresItemOneSectionIdMax),
   "score": zod.number().int().min(1).max(updateSessionResponseTwoSectionScoresItemOneScoreMax),
-  "went_well": zod.string().max(updateSessionResponseTwoSectionScoresItemOneWentWellMax).nullish(),
-  "to_improve": zod.string().max(updateSessionResponseTwoSectionScoresItemOneToImproveMax).nullish()
+  "successes": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(updateSessionResponseTwoSectionScoresItemOneSuccessesItemIdMax).optional(),
+  "text": zod.string().max(updateSessionResponseTwoSectionScoresItemOneSuccessesItemTextMax)
+})).describe('Ordered what-went-well points; at most 15 nonblank points.'),
+  "improvements": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(updateSessionResponseTwoSectionScoresItemOneImprovementsItemIdMax).optional().describe('Retain the ID of an existing point when editing; omit for a new point.'),
+  "text": zod.string().max(updateSessionResponseTwoSectionScoresItemOneImprovementsItemTextMax)
+})).describe('Ordered points; empty text is ignored, at most 15 nonblank points.')
 }).and(zod.object({
+  "successes": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(updateSessionResponseTwoSectionScoresItemTwoSuccessesItemOneIdMax),
+  "text": zod.string().max(updateSessionResponseTwoSectionScoresItemTwoSuccessesItemOneTextMax)
+}).and(zod.object({
+  "id": zod.number().int(),
+  "position": zod.number().int(),
+  "created_at": zod.string()
+}))),
+  "went_well": zod.string().nullish().describe('Original what-went-well note retained as a backup; use successes.'),
+  "improvements": zod.array(zod.object({
+  "id": zod.number().int().min(1).max(updateSessionResponseTwoSectionScoresItemTwoImprovementsItemOneIdMax).describe('Retain the ID of an existing point when editing; omit for a new point.'),
+  "text": zod.string().max(updateSessionResponseTwoSectionScoresItemTwoImprovementsItemOneTextMax)
+}).and(zod.object({
+  "id": zod.number().int(),
+  "position": zod.number().int(),
+  "created_at": zod.string()
+}))),
+  "to_improve": zod.string().nullish().describe('Original section note retained only as a read-only backup; use improvements.'),
   "id": zod.number().int(),
   "section_name": zod.string(),
   "display_order": zod.number().int()

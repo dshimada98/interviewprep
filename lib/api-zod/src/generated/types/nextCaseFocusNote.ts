@@ -5,11 +5,17 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { SectionImprovement } from './sectionImprovement';
 
 /**
  * @nullable
  */
 export type NextCaseFocusNote = {
+  /** @maxItems 3 */
+  points: SectionImprovement[];
+  /** Total points in this source section; points contains only the first three. */
+  point_count: number;
+  /** Plain-text joined points for the Excel summary. */
   text: string;
   session_id: number;
   session_date: Date;

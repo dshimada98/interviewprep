@@ -45,15 +45,17 @@ test('case scorecard seeding, privacy, atomic replacement and database constrain
     await t.test('create saves scored sections only, ordered, with trimmed notes', async () => {
       const result = await write(a, 'post', '/api/sessions', {
         ...base, section_scores: [
-          { section_id: sections[3].id, score: 2, to_improve: '  Check units  ' },
-          { section_id: sections[0].id, score: 4, went_well: ' Clear opening ' },
+          { section_id: sections[3].id, score: 2, improvements: [{ text: '  Check units  ' }] },
+          { section_id: sections[0].id, score: 4, successes: [{ text: ' Clear opening ' }] },
         ],
       }).expect(201);
       session = result.body;
       assert.equal(session.section_scores.length, 2);
       assert.deepEqual(session.section_scores.map(row => row.section_name), ['Introduction', 'Math']);
-      assert.equal(session.section_scores[0].went_well, 'Clear opening');
-      assert.equal(session.section_scores[1].to_improve, 'Check units');
+      assert.equal(session.section_scores[0].successes[0].text, 'Clear opening');
+      assert.equal(session.section_scores[0].went_well, null);
+      assert.equal(session.section_scores[1].improvements[0].text, 'Check units');
+      assert.equal(session.section_scores[1].to_improve, null);
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM section_scores WHERE session_id=$1', [session.id])).rows[0].n, 2);
       assert.deepEqual((await a.agent.get(`/api/sessions/${session.id}`).expect(200)).body, session);
     });
@@ -61,7 +63,7 @@ test('case scorecard seeding, privacy, atomic replacement and database constrain
       const missing = (await b.agent.get('/api/sessions/2147483647').expect(404)).body;
       assert.deepEqual((await b.agent.get(`/api/sessions/${session.id}`).expect(404)).body, missing);
       assert.deepEqual((await write(b, 'put', `/api/sessions/${session.id}`, {
-        ...base, section_scores: [{ section_id: sections[0].id, score: 1, went_well: 'Not mine' }],
+        ...base, section_scores: [{ section_id: sections[0].id, score: 1, successes: [{ text: 'Not mine' }] }],
       }).expect(404)).body, missing);
       await write(b, 'delete', `/api/sessions/${session.id}`).expect(404);
       assert.deepEqual((await a.agent.get(`/api/sessions/${session.id}`).expect(200)).body, session);
@@ -122,7 +124,7 @@ test('case scorecard seeding, privacy, atomic replacement and database constrain
       assert.deepEqual((await a.agent.get(`/api/sessions/${session.id}`).expect(200)).body, session);
     });
     await t.test('repeated and concurrent edits replace rather than duplicate or interleave scores', async () => {
-      const scores = sections.map(row => ({ section_id: row.id, score: 4, went_well: 'Updated' }));
+      const scores = sections.map(row => ({ section_id: row.id, score: 4, successes: [{ text: 'Updated' }] }));
       for (let i = 0; i < 3; i++) {
         const result = await write(a, 'put', `/api/sessions/${session.id}`, { ...base, section_scores: scores }).expect(200);
         assert.equal(result.body.section_scores.length, sections.length);
