@@ -5,7 +5,7 @@ import { validateSession } from './session-validation.mjs';
 import { sessionListQuery } from './session-finder.mjs';
 import { visibleQuestionType } from './question-types.mjs';
 import { visibleCaseBook } from './case-books.mjs';
-import { improvementsSql } from './section-improvements.mjs';
+import { improvementsSql, successesSql } from './section-improvements.mjs';
 const fields = `s.id, s.question_type_id, s.session_date::text, s.prompt, s.format,
   s.overall_score, s.duration_minutes, s.went_well, s.to_improve, s.created_at,
   q.name AS question_type_name, q.kind, s.story_id, s.case_book_id, s.case_style,
@@ -52,6 +52,7 @@ async function readSession(database, sessionId, userId) {
       'id', ss.id, 'section_id', ss.section_id, 'score', ss.score,
       'went_well', ss.went_well, 'to_improve', ss.to_improve,
       'improvements', ${improvementsSql},
+      'successes', ${successesSql},
       'section_name', cs.name, 'display_order', cs.display_order
     ) ORDER BY cs.display_order, cs.id)
     FROM section_scores ss JOIN case_sections cs ON cs.id=ss.section_id

@@ -25,7 +25,7 @@ async function actor(): Promise<Actor> {
 function input(points: Point[], section = framework) {
   return { session_date: '2026-01-05', question_type_id: caseType, prompt: 'Multi-point practice',
     format: 'solo', overall_score: 3, went_well: 'Overall unchanged', to_improve: 'Overall note unchanged',
-    section_scores: [{ section_id: section, score: 2, went_well: 'Section success', improvements: points }] };
+    section_scores: [{ section_id: section, score: 2, successes: [{ text: 'Section success' }], improvements: points }] };
 }
 const create = (a: Actor, points: Point[], section = framework) => a.agent.post('/api/sessions')
   .set('X-CSRF-Token', a.token).send(input(points, section));

@@ -20,13 +20,17 @@ export async function readExportData(userId) {
       LEFT JOIN case_books b ON b.id=p.case_book_id AND (b.user_id IS NULL OR b.user_id=$1)
       LEFT JOIN stories st ON st.id=p.story_id AND st.user_id=$1
       WHERE p.user_id=$1 ORDER BY p.session_date DESC,p.created_at DESC,p.id DESC`, [userId])).rows;
-    const sectionNotes = (await client.query(`SELECT sc.*,i.text AS improvement_point,i.position,s.name AS section_name,s.display_order,
+    const sectionNotes = (await client.query(`SELECT sc.*,i.text AS improvement_point,w.text AS success_point,n.position,s.name AS section_name,s.display_order,
       p.session_date::text AS session_date,p.prompt
       FROM section_scores sc JOIN practice_sessions p ON p.id=sc.session_id AND p.user_id=$1
       JOIN question_types q ON q.id=p.question_type_id AND q.kind='case'
       JOIN case_sections s ON s.id=sc.section_id
-      LEFT JOIN section_improvements i ON i.section_score_id=sc.id
-      ORDER BY p.session_date DESC,s.display_order,s.id,p.created_at DESC,p.id DESC,i.position,i.id`, [userId])).rows;
+      JOIN LATERAL generate_series(1,greatest(1,
+        (SELECT count(*)::int FROM section_improvements WHERE section_score_id=sc.id),
+        (SELECT count(*)::int FROM section_successes WHERE section_score_id=sc.id))) n(position) ON true
+      LEFT JOIN section_improvements i ON i.section_score_id=sc.id AND i.position=n.position
+      LEFT JOIN section_successes w ON w.section_score_id=sc.id AND w.position=n.position
+      ORDER BY p.session_date DESC,s.display_order,s.id,p.created_at DESC,p.id DESC,n.position`, [userId])).rows;
     const stories = (await client.query(`SELECT st.*,q.name AS competency_name,
       count(p.id)::int AS times_practiced,round(avg(p.overall_score),1)::float8 AS average_score
       FROM stories st JOIN question_types q ON q.id=st.competency_id

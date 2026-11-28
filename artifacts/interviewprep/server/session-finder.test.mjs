@@ -42,8 +42,8 @@ test('database search, combined filters, sorting and private total counts', asyn
     const ids = [];
     for (const [index, [question_type_id, session_date, overall_score, prompt, went_well, to_improve]] of fixture.entries()) {
       const section_scores = index === 3 ? [
-        { section_id: sections[0].id, score: 3, went_well: 'Coffee chain framework' },
-        { section_id: sections[1].id, score: 4, went_well: 'Coffee chain framework again', improvements: [{ text: 'Coffee chain clarity' }] },
+        { section_id: sections[0].id, score: 3, successes: [{ text: 'Coffee chain framework' }] },
+        { section_id: sections[1].id, score: 4, successes: [{ text: 'Coffee chain framework again' }], improvements: [{ text: 'Coffee chain clarity' }] },
       ] : index === 4 ? [{ section_id: sections[0].id, score: 2, improvements: [{ text: 'Coffee chain units' }] }] : [];
       const saved = await a.agent.post('/api/sessions').set('X-CSRF-Token', a.token).send({
         question_type_id, session_date, overall_score, prompt, went_well, to_improve, format: 'solo', section_scores,

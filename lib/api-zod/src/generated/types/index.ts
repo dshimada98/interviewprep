@@ -58,6 +58,8 @@ export * from './sectionProgressSection';
 export * from './sectionProgressWeek';
 export * from './sectionScore';
 export * from './sectionScoreInput';
+export * from './sectionSuccess';
+export * from './sectionSuccessInput';
 export * from './sessionInput';
 export * from './sessionInputFormat';
 export * from './sessionList';

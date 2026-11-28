@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { SectionImprovementInput } from './sectionImprovementInput';
+import type { SectionSuccessInput } from './sectionSuccessInput';
 
 export interface SectionScoreInput {
   /**
@@ -18,11 +19,8 @@ export interface SectionScoreInput {
      * @maximum 5
      */
   score: number;
-  /**
-     * @maxLength 4000
-     * @nullable
-     */
-  went_well?: string | null;
+  /** Ordered what-went-well points; at most 15 nonblank points. */
+  successes?: SectionSuccessInput[];
   /** Ordered points; empty text is ignored, at most 15 nonblank points. */
   improvements?: SectionImprovementInput[];
 }

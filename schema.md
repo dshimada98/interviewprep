@@ -1,9 +1,9 @@
 # InterviewPrep database schema — Features 1–13
 
 The application's SQL source of truth is
-`artifacts/interviewprep/server/schema.sql`. There are eleven product tables
+`artifacts/interviewprep/server/schema.sql`. There are twelve product tables
 (`users`, `question_types`, `practice_sessions`, `case_sections`, and
-`section_scores`, `section_improvements`, `stars`, `stories`, `case_books`, `checklist_items`, and `rubric_entries`) plus the existing technical `login_sessions` table used for
+`section_scores`, `section_improvements`, `section_successes`, `stars`, `stories`, `case_books`, `checklist_items`, and `rubric_entries`) plus the existing technical `login_sessions` table used for
 authentication. Behavioral practice sessions may optionally link to an owned story.
 
 ## users
@@ -502,9 +502,10 @@ columns are read from this table, not a fixed list.
 | session_id | integer | Required foreign key to `practice_sessions.id`, `ON DELETE CASCADE` |
 | section_id | integer | Required foreign key to `case_sections.id` |
 | score | integer | Required; database check restricts to 1–5 |
-| went_well | text | Optional section-level notes |
+| went_well | text | Read-only backup of the original positive section note; use successes |
 | to_improve | text | Read-only backup of the original section note; new saves never write it |
 | improvements_migrated_at | timestamptz | Marks completed conversion or a new-model save; prevents resurrecting old notes |
+| successes_migrated_at | timestamptz | Same marker for conversion of went_well to successes |
 
 **A practice session has many section scores, at most one per case section.**
 The database enforces a unique `(session_id, section_id)` pair. A case section
@@ -523,7 +524,7 @@ POST and PUT accept an optional `section_scores` array:
 ```json
 {
   "section_scores": [
-    {"section_id": 1, "score": 4, "went_well": "Clear opening", "improvements": [{"text": "State the hypothesis first"}]}
+    {"section_id": 1, "score": 4, "successes": [{"text": "Clear opening"}], "improvements": [{"text": "State the hypothesis first"}]}
   ]
 }
 ```
@@ -533,8 +534,8 @@ required. The client sends only scored sections; N/A sections are omitted.
 
 The server opens one transaction, validates input and reference IDs, writes the
 parent, upserts its scored sections, and removes sections now marked N/A.
-It replaces each section's ordered improvement list in the same transaction,
-preserving IDs of retained points and keeping the legacy backup untouched.
+It replaces each section's ordered success and improvement lists in the same
+transaction, preserving IDs of retained points and keeping both legacy backups untouched.
 It commits only after all steps succeed. A failure restores
 the original parent and all old scores; partial cards are never committed.
 Editing locks the owned parent row first, so concurrent edits cannot interleave
@@ -715,7 +716,8 @@ There are no independent improvement-point endpoints.
 Existing IDs are retained when supplied. When IDs are omitted, exact unchanged
 texts are matched to existing points in order, making repeated saves stable.
 Unsubmitted points are removed. N/A removes the section score and cascades to
-its points. `went_well` and all overall session notes remain single text fields.
+its points. Section `went_well` is also now a read-only backup (see below).
+Overall session notes remain single text fields.
 
 ### One-time legacy conversion
 
@@ -762,12 +764,45 @@ source is the latest case with points for that section; `note.points` contains
 the first three ordered points and `note.point_count` gives the total for the
 `+N more` link. Session search matches current point text, not the stale backup.
 The Excel Section notes sheet has Date, Prompt, Section, Score, What went well,
-and Improvement point, one row per point; scored sections without points retain
-one row with an empty point cell.
+and Improvement point. Both point lists are paired by position, with blank
+cells for a shorter list; scored sections without points retain one blank row.
 
 `tests/section-improvements.test.ts` covers ordered create/edit, stable IDs,
 empty boxes and limits, safe/idempotent conversion, unchanged backup/checklist
 rows, per-point checklist retries, ownership, N/A deletion, search, focus and export.
+
+## section_successes — ordered what-went-well points
+
+This table has the same columns, limits and deferred `(section_score_id,
+position)` uniqueness as `section_improvements`: `id`, required cascading
+`section_score_id`, required nonblank `text` (300 characters), `position` (1–15),
+and `created_at`. Session input/output uses an independent ordered `successes`
+array, with the same blank filtering, retained IDs, atomic saves and ownership
+404s as improvements. Each list has its own 15-point limit.
+
+New saves never write the legacy `section_scores.went_well` column. Apply the
+updated schema and run the following before starting the updated app:
+
+```sh
+node artifacts/interviewprep/server/migrate-section-successes.mjs
+```
+
+It uses the same marked-list/continuation rules and counts as the improvement
+migration. Plain notes stay whole; originals are retained; an over-limit note
+rolls back the entire conversion without truncation. The separate
+`successes_migrated_at` marker makes reruns safe even after all points are cleared.
+
+Both section-feedback editors have growing point boxes, +Add point, individual
+removal, Enter-to-add/advance, and Shift+Enter for a newline. Detail views show
+bullets. Search includes current success points, never the stale backup.
+Excel's What went well column contains one success point per row, paired by
+position with improvement points (not a Cartesian product). Positive points
+do not appear as improvement-checklist actions or next-case focus suggestions;
+those behaviors remain improvement-only. Overall notes are unchanged.
+
+`tests/section-successes.test.ts` covers ordered create/edit and stable IDs,
+independent limits, migration and backup preservation, isolation, N/A deletion,
+search, and ordered/formula-safe Excel output.
 
 ## rubric_entries — shared defaults and private overrides
 

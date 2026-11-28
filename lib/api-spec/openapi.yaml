@@ -978,6 +978,21 @@ components:
             id: {type: integer}
             position: {type: integer}
             created_at: {type: string}
+    SectionSuccessInput:
+      type: object
+      required: [text]
+      properties:
+        id: {type: integer, minimum: 1, maximum: 2147483647}
+        text: {type: string, maxLength: 300}
+    SectionSuccess:
+      allOf:
+        - $ref: "#/components/schemas/SectionSuccessInput"
+        - type: object
+          required: [id, position, created_at]
+          properties:
+            id: {type: integer}
+            position: {type: integer}
+            created_at: {type: string}
     SectionScoreInput:
       type: object
       required: [section_id, score]
@@ -990,9 +1005,11 @@ components:
           type: integer
           minimum: 1
           maximum: 5
-        went_well:
-          type: [string, "null"]
-          maxLength: 4000
+        successes:
+          type: array
+          description: Ordered what-went-well points; at most 15 nonblank points.
+          items:
+            $ref: "#/components/schemas/SectionSuccessInput"
         improvements:
           type: array
           description: Ordered points; empty text is ignored, at most 15 nonblank points.
@@ -1002,8 +1019,16 @@ components:
       allOf:
         - $ref: "#/components/schemas/SectionScoreInput"
         - type: object
-          required: [id, section_name, display_order, improvements]
+          required: [id, section_name, display_order, improvements, successes]
           properties:
+            successes:
+              type: array
+              items:
+                $ref: "#/components/schemas/SectionSuccess"
+            went_well:
+              type: [string, "null"]
+              readOnly: true
+              description: Original what-went-well note retained as a backup; use successes.
             improvements:
               type: array
               items:

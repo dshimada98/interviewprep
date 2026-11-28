@@ -114,7 +114,7 @@ export function buildExportWorkbook(data, today) {
   table(workbook.addWorksheet('Section notes'), [dateCol, longCol('Prompt'), col('Section', 30),
     scoreCol('Score'), longCol('What went well'), longCol('Improvement point')],
   data.sectionNotes.map(n => [date(n.session_date), text(n.prompt), text(n.section_name),
-    n.score, text(n.went_well), text(n.improvement_point)]));
+    n.score, text(n.success_point), text(n.improvement_point)]));
   table(workbook.addWorksheet('Behavioral'), [dateCol, col('Question type', 28), col('Story used', 34, { wrap: true }),
     longCol('Prompt'), col('Format', 14), scoreCol('Overall score'), longCol('What went well'), longCol('What to improve')],
   data.sessions.filter(s => s.kind === 'behavioral').map(s => [date(s.session_date),

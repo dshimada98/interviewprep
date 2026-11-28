@@ -15,6 +15,12 @@ const integer = (min, max, message) => z.number({ error: message })
   .int({ error: message }).min(min, { error: message }).max(max, { error: message });
 const notes = z.string({ error: 'Please enter text.' }).trim()
   .max(4000, 'Please use 4,000 characters or fewer.').nullable().optional();
+const pointList = z.array(z.object({
+  id: integer(1, 2147483647, 'Please choose a section point.').optional(),
+  text: z.string({ error: 'Please enter text.' }).trim()
+    .refine(text => [...text].length <= 300, pointTooLong),
+})).optional().default([]).transform(points => points.filter(p => p.text))
+  .refine(points => points.length <= 15, tooManyPoints);
 function calendarDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
   const date = new Date(`${value}T00:00:00Z`);
@@ -43,13 +49,8 @@ const input = z.object({
   section_scores: z.array(z.object({
     section_id: integer(1, 2147483647, messages.section),
     score: integer(1, 5, messages.section),
-    went_well: notes,
-    improvements: z.array(z.object({
-      id: integer(1, 2147483647, 'Please choose an improvement point.').optional(),
-      text: z.string({ error: 'Please enter text.' }).trim()
-        .refine(text => [...text].length <= 300, pointTooLong),
-    })).optional().default([]).transform(points => points.filter(p => p.text))
-      .refine(points => points.length <= 15, tooManyPoints),
+    successes: pointList,
+    improvements: pointList,
   }), { error: messages.section }).refine(
     scores => new Set(scores.map(row => row.section_id)).size === scores.length,
     messages.section,
@@ -63,7 +64,7 @@ export async function validateSession(body, database, userId, sessionId = null) 
   if (!result.success) {
     for (const issue of result.error.issues) {
       const field = issue.path[0] ?? 'form';
-      if (!errors[field]) errors[field] = field === 'section_scores' && !issue.path.includes('improvements')
+      if (!errors[field]) errors[field] = field === 'section_scores' && !issue.path.some(p => p === 'improvements' || p === 'successes')
         ? messages.section : issue.message;
     }
   }
@@ -99,15 +100,17 @@ export async function validateSession(body, database, userId, sessionId = null) 
   }
   if (!result.success || Object.keys(errors).length) return { errors };
   const data = result.data;
-  const pointsWithIds = data.section_scores.flatMap(s => s.improvements
-    .filter(p => p.id != null).map(p => ({ id: p.id, section_id: s.section_id })));
-  if (pointsWithIds.length) {
-    if (sessionId == null || new Set(pointsWithIds.map(p => p.id)).size !== pointsWithIds.length) return { notFound: true };
-    const owned = (await database.query(`SELECT i.id,ss.section_id FROM section_improvements i
-      JOIN section_scores ss ON ss.id=i.section_score_id JOIN practice_sessions p ON p.id=ss.session_id
-      WHERE i.id=ANY($1::int[]) AND p.id=$2 AND p.user_id=$3`,
-    [pointsWithIds.map(p => p.id), sessionId, userId])).rows;
-    if (pointsWithIds.some(p => !owned.some(i => i.id === p.id && i.section_id === p.section_id))) return { notFound: true };
+  for (const [kind, table] of [['improvements', 'section_improvements'], ['successes', 'section_successes']]) {
+    const pointsWithIds = data.section_scores.flatMap(s => s[kind]
+      .filter(p => p.id != null).map(p => ({ id: p.id, section_id: s.section_id })));
+    if (pointsWithIds.length) {
+      if (sessionId == null || new Set(pointsWithIds.map(p => p.id)).size !== pointsWithIds.length) return { notFound: true };
+      const owned = (await database.query(`SELECT i.id,ss.section_id FROM ${table} i
+        JOIN section_scores ss ON ss.id=i.section_score_id JOIN practice_sessions p ON p.id=ss.session_id
+        WHERE i.id=ANY($1::int[]) AND p.id=$2 AND p.user_id=$3`,
+      [pointsWithIds.map(p => p.id), sessionId, userId])).rows;
+      if (pointsWithIds.some(p => !owned.some(i => i.id === p.id && i.section_id === p.section_id))) return { notFound: true };
+    }
   }
   const bookId = kind === 'case' && data.case_book_id != null
     ? await resolveCaseBookEdition(database, data.case_book_id, data.case_book_publication_year ?? null, userId)

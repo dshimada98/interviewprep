@@ -13,9 +13,13 @@ export function pointsError(points: ImprovementDraft[]) {
   return undefined;
 }
 
-export function ImprovementPoints({ sectionId, points, onChange, disabled }: {
+export function ImprovementPoints({ sectionId, points, onChange, disabled, kind = 'improvements' }: {
   sectionId: number; points: ImprovementDraft[]; onChange: (p: ImprovementDraft[]) => void; disabled?: boolean;
+  kind?: 'improvements' | 'successes';
 }) {
+  const prefix = kind === 'successes' ? 'success-' : '';
+  const pointName = kind === 'successes' ? 'What went well point' : 'Improvement point';
+  const errorId = `${prefix}points-error-${sectionId}`;
   const refs = useRef(new Map<string, HTMLTextAreaElement>());
   useLayoutEffect(() => {
     for (const el of refs.current.values()) {
@@ -30,13 +34,13 @@ export function ImprovementPoints({ sectionId, points, onChange, disabled }: {
   }
   const error = pointsError(points);
   return (
-    <div className="min-w-0 space-y-2" data-testid={`section-improvements-${sectionId}`}>
-      <p className="text-xs font-semibold">What to improve</p>
+    <div className="min-w-0 space-y-2" data-testid={`section-${kind}-${sectionId}`}>
+      <p className="text-xs font-semibold">{kind === 'successes' ? 'What went well' : 'What to improve'}</p>
       {points.map((p, i) => {
-        const id = `improvement-${sectionId}-${p.key}`;
+        const id = `${kind}-${sectionId}-${p.key}`;
         const invalid = [...p.text.trim()].length > 300;
         return <div key={p.key} className="flex min-w-0 items-start gap-1">
-          <label htmlFor={id} className="sr-only">Improvement point {i + 1}</label>
+          <label htmlFor={id} className="sr-only">{pointName} {i + 1}</label>
           <textarea id={id} rows={1} value={p.text} disabled={disabled}
             ref={el => { if (el) refs.current.set(p.key, el); else refs.current.delete(p.key); }}
             onChange={e => onChange(points.map(x => x.key === p.key ? { ...x, text: e.target.value } : x))}
@@ -46,20 +50,20 @@ export function ImprovementPoints({ sectionId, points, onChange, disabled }: {
               if (i === points.length - 1) add();
               else refs.current.get(points[i + 1].key)?.focus();
             }}
-            aria-invalid={invalid || undefined} aria-describedby={error ? `points-error-${sectionId}` : undefined}
-            data-testid={`input-section-${sectionId}-point-${i}`}
+            aria-invalid={invalid || undefined} aria-describedby={error ? errorId : undefined}
+            data-testid={`input-section-${sectionId}-${prefix}point-${i}`}
             className="ip-focus block min-h-11 w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg border bg-white px-3 py-2 text-base" />
-          <button type="button" disabled={disabled} aria-label={`Remove improvement point ${i + 1}`}
+          <button type="button" disabled={disabled} aria-label={`Remove ${pointName.toLowerCase()} ${i + 1}`}
             onClick={() => {
               const next = points.filter(x => x.key !== p.key); onChange(next);
               requestAnimationFrame(() => refs.current.get(next[Math.min(i, next.length - 1)]?.key)?.focus());
-            }} data-testid={`button-remove-point-${sectionId}-${i}`}
+            }} data-testid={`button-remove-${prefix}point-${sectionId}-${i}`}
             className="ip-focus grid h-11 w-11 shrink-0 place-items-center rounded-lg text-xl hover:bg-muted">×</button>
         </div>;
       })}
-      <button type="button" disabled={disabled} onClick={add} data-testid={`button-add-point-${sectionId}`}
+      <button type="button" disabled={disabled} onClick={add} data-testid={`button-add-${prefix}point-${sectionId}`}
         className="ip-focus min-h-11 rounded-lg border bg-white px-3 text-sm font-semibold">+ Add point</button>
-      {error && <p id={`points-error-${sectionId}`} role="alert" className="text-xs font-medium" style={{ color: '#C0392B' }}>{error}</p>}
+      {error && <p id={errorId} role="alert" className="text-xs font-medium" style={{ color: '#C0392B' }}>{error}</p>}
     </div>
   );
 }

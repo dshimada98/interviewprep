@@ -154,6 +154,16 @@ CREATE TABLE IF NOT EXISTS section_scores (
 );
 CREATE INDEX IF NOT EXISTS section_scores_section_id_idx ON section_scores (section_id);
 ALTER TABLE section_scores ADD COLUMN IF NOT EXISTS improvements_migrated_at TIMESTAMPTZ;
+ALTER TABLE section_scores ADD COLUMN IF NOT EXISTS successes_migrated_at TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS section_successes (
+  id SERIAL PRIMARY KEY,
+  section_score_id INTEGER NOT NULL REFERENCES section_scores(id) ON DELETE CASCADE,
+  text TEXT NOT NULL CHECK (text ~ '[^[:space:]]' AND length(text) <= 300),
+  position INTEGER NOT NULL CHECK (position BETWEEN 1 AND 15),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (section_score_id, position) DEFERRABLE INITIALLY DEFERRED
+);
 
 CREATE TABLE IF NOT EXISTS section_improvements (
   id SERIAL PRIMARY KEY,

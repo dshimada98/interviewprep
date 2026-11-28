@@ -7,8 +7,15 @@
  */
 import type { SectionImprovement } from './sectionImprovement';
 import type { SectionScoreInput } from './sectionScoreInput';
+import type { SectionSuccess } from './sectionSuccess';
 
 export type SectionScore = SectionScoreInput & ({
+  successes: SectionSuccess[];
+  /**
+     * Original what-went-well note retained as a backup; use successes.
+     * @nullable
+     */
+  readonly went_well?: string | null;
   improvements: SectionImprovement[];
   /**
      * Original section note retained only as a read-only backup; use improvements.

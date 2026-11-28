@@ -15,7 +15,8 @@ export function sessionListQuery(userId, query, fields) {
     const pattern = param(`%${keyword.replace(/[\\%_]/g, '\\$&')}%`);
     filters.push(`(s.prompt ILIKE ${pattern} OR s.went_well ILIKE ${pattern} OR s.to_improve ILIKE ${pattern}
       OR EXISTS (SELECT 1 FROM section_scores ss WHERE ss.session_id=s.id
-        AND (ss.went_well ILIKE ${pattern} OR EXISTS (SELECT 1 FROM section_improvements i
+        AND (EXISTS (SELECT 1 FROM section_successes w WHERE w.section_score_id=ss.id AND w.text ILIKE ${pattern})
+          OR EXISTS (SELECT 1 FROM section_improvements i
           WHERE i.section_score_id=ss.id AND i.text ILIKE ${pattern}))))`);
   }
   const kind = scalar(query.kind);

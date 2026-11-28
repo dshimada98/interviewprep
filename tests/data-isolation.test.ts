@@ -229,7 +229,7 @@ describe('practice-session data isolation', () => {
       case_book_id: book.id, case_book_publication_year: 2025, case_style: 'interviewer_led', format: 'partner', overall_score: 3,
       went_well: '=HYPERLINK("https://example.test","literal text")', to_improve: 'Summarize recommendation',
       section_scores: sections.slice(0, 3).map((s: { id: number }, i: number) =>
-        ({ section_id: s.id, score: [2, 3, 5][i], went_well: '=2+2', improvements: [{ text: `Section action ${i}` }] })),
+        ({ section_id: s.id, score: [2, 3, 5][i], successes: [{ text: '=2+2' }], improvements: [{ text: `Section action ${i}` }] })),
     }).expect(201)).body;
     await a.agent.post(`/api/sessions/${first.id}/star`).set('X-CSRF-Token', a.csrfToken).expect(204);
     await a.agent.post('/api/sessions').set('X-CSRF-Token', a.csrfToken).send({

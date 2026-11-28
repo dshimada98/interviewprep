@@ -325,6 +325,16 @@ export interface CaseBookList {
   most_recent_case_book_id: number | null;
 }
 
+export interface SectionSuccessInput {
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  id?: number;
+  /** @maxLength 300 */
+  text: string;
+}
+
 export interface SectionScoreInput {
   /**
      * @minimum 1
@@ -336,11 +346,8 @@ export interface SectionScoreInput {
      * @maximum 5
      */
   score: number;
-  /**
-     * @maxLength 4000
-     * @nullable
-     */
-  went_well?: string | null;
+  /** Ordered what-went-well points; at most 15 nonblank points. */
+  successes?: SectionSuccessInput[];
   /** Ordered points; empty text is ignored, at most 15 nonblank points. */
   improvements?: SectionImprovementInput[];
 }
@@ -503,7 +510,19 @@ export interface CaseSection {
   display_order: number;
 }
 
+export type SectionSuccess = SectionSuccessInput & {
+  id: number;
+  position: number;
+  created_at: string;
+};
+
 export type SectionScore = SectionScoreInput & ({
+  successes: SectionSuccess[];
+  /**
+     * Original what-went-well note retained as a backup; use successes.
+     * @nullable
+     */
+  readonly went_well?: string | null;
   improvements: SectionImprovement[];
   /**
      * Original section note retained only as a read-only backup; use improvements.

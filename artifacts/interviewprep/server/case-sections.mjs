@@ -1,6 +1,6 @@
 import { pool } from './db.mjs';
 import { sectionSubtitles } from './rubric-defaults.mjs';
-import { improvementsSql, replaceSectionImprovements } from './section-improvements.mjs';
+import { improvementsSql, successesSql, replaceSectionPoints } from './section-improvements.mjs';
 
 export const caseSectionSeeds = [
   'Introduction', 'Framework', 'Exhibits', 'Math', 'Brainstorm',
@@ -25,7 +25,8 @@ export async function getCaseSections(database = pool) {
 export async function readSectionScores(database, sessionId) {
   return (await database.query(
     `SELECT ss.id, ss.section_id, ss.score, ss.went_well, ss.to_improve,
-       cs.name AS section_name, cs.display_order, ${improvementsSql} AS improvements
+       cs.name AS section_name, cs.display_order, ${improvementsSql} AS improvements,
+       ${successesSql} AS successes
      FROM section_scores ss JOIN case_sections cs ON cs.id=ss.section_id
      WHERE ss.session_id=$1 ORDER BY cs.display_order, cs.id`,
     [sessionId],
@@ -38,10 +39,11 @@ export async function replaceSectionScores(database, sessionId, scores) {
     [sessionId, scores.map(s => s.section_id)]);
   for (const section of scores) {
     const { rows } = await database.query(
-      `INSERT INTO section_scores (session_id,section_id,score,went_well,improvements_migrated_at)
-       VALUES ($1,$2,$3,$4,now()) ON CONFLICT (session_id,section_id)
-       DO UPDATE SET score=excluded.score,went_well=excluded.went_well,improvements_migrated_at=now()
-       RETURNING id`, [sessionId, section.section_id, section.score, section.went_well || null]);
-    await replaceSectionImprovements(database, rows[0].id, section.improvements ?? []);
+      `INSERT INTO section_scores (session_id,section_id,score,improvements_migrated_at,successes_migrated_at)
+       VALUES ($1,$2,$3,now(),now()) ON CONFLICT (session_id,section_id)
+       DO UPDATE SET score=excluded.score,improvements_migrated_at=now(),successes_migrated_at=now()
+       RETURNING id`, [sessionId, section.section_id, section.score]);
+    await replaceSectionPoints(database, rows[0].id, section.improvements ?? [], 'improvements');
+    await replaceSectionPoints(database, rows[0].id, section.successes ?? [], 'successes');
   }
 }
