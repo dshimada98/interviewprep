@@ -27,16 +27,19 @@ function FocusItem({ s, scoreColor }: { s: NextCaseFocusSection; scoreColor: Sco
       </div>
       {n && dt ? (
         <div className="mt-3 min-w-0">
-          <blockquote className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] border-l-2 pl-3 text-sm leading-relaxed"
-            style={{ borderColor: 'var(--green)' }} data-testid={`text-focus-note-${s.section_id}`}>
-            &ldquo;{n.text}&rdquo;
-          </blockquote>
+          <ul className="list-disc space-y-2 pl-4 text-sm" data-testid={`text-focus-note-${s.section_id}`}>
+            {n.points.map(point => <li key={point.id} className="break-words [overflow-wrap:anywhere]">
+              <span className="whitespace-pre-wrap">{point.text}</span>
+              <AddNoteButton sessionId={n.session_id} sectionId={s.section_id} pointId={point.id} label={point.text} />
+            </li>)}
+          </ul>
+          {n.point_count > 3 && <Link href={`/sessions/${n.session_id}`} className="ip-focus inline-flex min-h-11 items-center rounded text-sm font-semibold underline"
+            data-testid={`link-focus-more-${s.section_id}`}>+{n.point_count - 3} more</Link>}
           <Link href={`/sessions/${n.session_id}`} data-testid={`link-focus-source-${s.section_id}`}
             title={`${dt.long}: ${n.prompt}`} aria-label={`From: ${dt.long} · ${n.prompt}`}
             className="ip-focus mt-2 inline-block max-w-full text-xs font-medium underline underline-offset-2 decoration-[color:var(--green)] break-words [overflow-wrap:anywhere]">
             From: {dt.short} · {n.prompt}
           </Link>
-          <div><AddNoteButton sessionId={n.session_id} sectionId={s.section_id} label={s.section_name} /></div>
         </div>
       ) : (
         <p className="mt-3 text-sm text-muted-foreground" data-testid={`text-focus-no-note-${s.section_id}`}>

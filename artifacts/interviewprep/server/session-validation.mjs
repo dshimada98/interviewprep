@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import { visibleCaseBook, resolveCaseBookEdition, publicationYearError } from './case-books.mjs';
+import { pointTooLong, tooManyPoints } from './section-improvements.mjs';
 
 const messages = {
   date: 'Please pick the date of your session.',
@@ -43,7 +44,12 @@ const input = z.object({
     section_id: integer(1, 2147483647, messages.section),
     score: integer(1, 5, messages.section),
     went_well: notes,
-    to_improve: notes,
+    improvements: z.array(z.object({
+      id: integer(1, 2147483647, 'Please choose an improvement point.').optional(),
+      text: z.string({ error: 'Please enter text.' }).trim()
+        .refine(text => [...text].length <= 300, pointTooLong),
+    })).optional().default([]).transform(points => points.filter(p => p.text))
+      .refine(points => points.length <= 15, tooManyPoints),
   }), { error: messages.section }).refine(
     scores => new Set(scores.map(row => row.section_id)).size === scores.length,
     messages.section,
@@ -51,13 +57,14 @@ const input = z.object({
 });
 
 // Both create and update call this before writing anything, within their transaction.
-export async function validateSession(body, database, userId) {
+export async function validateSession(body, database, userId, sessionId = null) {
   const result = input.safeParse(body);
   const errors = {};
   if (!result.success) {
     for (const issue of result.error.issues) {
       const field = issue.path[0] ?? 'form';
-      if (!errors[field]) errors[field] = field === 'section_scores' ? messages.section : issue.message;
+      if (!errors[field]) errors[field] = field === 'section_scores' && !issue.path.includes('improvements')
+        ? messages.section : issue.message;
     }
   }
   // Check references even when other fields failed, so users can fix them together.
@@ -92,6 +99,16 @@ export async function validateSession(body, database, userId) {
   }
   if (!result.success || Object.keys(errors).length) return { errors };
   const data = result.data;
+  const pointsWithIds = data.section_scores.flatMap(s => s.improvements
+    .filter(p => p.id != null).map(p => ({ id: p.id, section_id: s.section_id })));
+  if (pointsWithIds.length) {
+    if (sessionId == null || new Set(pointsWithIds.map(p => p.id)).size !== pointsWithIds.length) return { notFound: true };
+    const owned = (await database.query(`SELECT i.id,ss.section_id FROM section_improvements i
+      JOIN section_scores ss ON ss.id=i.section_score_id JOIN practice_sessions p ON p.id=ss.session_id
+      WHERE i.id=ANY($1::int[]) AND p.id=$2 AND p.user_id=$3`,
+    [pointsWithIds.map(p => p.id), sessionId, userId])).rows;
+    if (pointsWithIds.some(p => !owned.some(i => i.id === p.id && i.section_id === p.section_id))) return { notFound: true };
+  }
   const bookId = kind === 'case' && data.case_book_id != null
     ? await resolveCaseBookEdition(database, data.case_book_id, data.case_book_publication_year ?? null, userId)
     : null;

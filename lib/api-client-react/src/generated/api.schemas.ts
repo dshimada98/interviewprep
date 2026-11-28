@@ -142,10 +142,32 @@ export interface DashboardCaseBook {
   last_practiced: string;
 }
 
+export interface SectionImprovementInput {
+  /**
+     * Retain the ID of an existing point when editing; omit for a new point.
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  id?: number;
+  /** @maxLength 300 */
+  text: string;
+}
+
+export type SectionImprovement = SectionImprovementInput & {
+  id: number;
+  position: number;
+  created_at: string;
+};
+
 /**
  * @nullable
  */
 export type NextCaseFocusNote = {
+  /** @maxItems 3 */
+  points: SectionImprovement[];
+  /** Total points in this source section; points contains only the first three. */
+  point_count: number;
+  /** Plain-text joined points for the Excel summary. */
   text: string;
   session_id: number;
   session_date: string;
@@ -223,10 +245,15 @@ export interface ChecklistInput {
   section_id?: number | null;
   /** @nullable */
   source_session_id?: number | null;
+  /** @nullable */
+  source_improvement_id?: number | null;
 }
 
 export interface ChecklistUpdate {
-  /** @maxLength 200 */
+  /**
+     * Point-origin items allow 300 characters; other items retain the 200-character limit.
+     * @maxLength 300
+     */
   text?: string;
   done?: boolean;
 }
@@ -235,6 +262,9 @@ export interface ChecklistNoteKey {
   source_session_id: number;
   /** @nullable */
   section_id: number | null;
+  /** @nullable */
+  source_improvement_id: number | null;
+  from_point: boolean;
 }
 
 export interface ChecklistItem {
@@ -246,6 +276,9 @@ export interface ChecklistItem {
   /** @nullable */
   source_session_id: number | null;
   from_note: boolean;
+  from_point: boolean;
+  /** @nullable */
+  source_improvement_id: number | null;
   done: boolean;
   created_at: string;
   /** @nullable */
@@ -308,11 +341,8 @@ export interface SectionScoreInput {
      * @nullable
      */
   went_well?: string | null;
-  /**
-     * @maxLength 4000
-     * @nullable
-     */
-  to_improve?: string | null;
+  /** Ordered points; empty text is ignored, at most 15 nonblank points. */
+  improvements?: SectionImprovementInput[];
 }
 
 export type SessionInputFormat = typeof SessionInputFormat[keyof typeof SessionInputFormat];
@@ -473,11 +503,17 @@ export interface CaseSection {
   display_order: number;
 }
 
-export type SectionScore = SectionScoreInput & {
+export type SectionScore = SectionScoreInput & ({
+  improvements: SectionImprovement[];
+  /**
+     * Original section note retained only as a read-only backup; use improvements.
+     * @nullable
+     */
+  readonly to_improve?: string | null;
   id: number;
   section_name: string;
   display_order: number;
-};
+});
 
 export type PracticeSessionDetail = PracticeSession & {
   section_scores: SectionScore[];

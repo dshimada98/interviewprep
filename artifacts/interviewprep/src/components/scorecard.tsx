@@ -6,18 +6,20 @@ import { AddNoteButton } from './checklist';
 import { useCaseSections } from './case-sections-query';
 import { LEVEL_NAMES as LABEL } from './score-levels';
 import { CalibrationTips, RubricHelp, SelectedLevel } from './rubric-help';
+import { ImprovementPoints, pointsError, type ImprovementDraft } from './improvement-points';
 export { useCaseSections } from './case-sections-query';
 
-export type ScoreDraft = { score: number | null; went_well: string; to_improve: string; open: boolean };
+export type ScoreDraft = { score: number | null; went_well: string; improvements: ImprovementDraft[]; open: boolean };
 export type ScoreDrafts = Record<number, ScoreDraft>;
 
-const BLANK: ScoreDraft = { score: null, went_well: '', to_improve: '', open: false };
+const BLANK: ScoreDraft = { score: null, went_well: '', improvements: [{ key: 'empty', text: '' }], open: false };
 
 export function draftsFrom(scores: SectionScore[] | undefined): ScoreDrafts {
   const out: ScoreDrafts = {};
   for (const s of scores ?? []) {
-    const ww = s.went_well ?? '', ti = s.to_improve ?? '';
-    out[s.section_id] = { score: s.score, went_well: ww, to_improve: ti, open: !!(ww || ti) };
+    const ww = s.went_well ?? '';
+    const improvements = s.improvements.map(p => ({ id: p.id, text: p.text, key: `saved-${p.id}` }));
+    out[s.section_id] = { score: s.score, went_well: ww, improvements, open: !!(ww || improvements.length) };
   }
   return out;
 }
@@ -28,11 +30,22 @@ export function draftsToInput(d: ScoreDrafts, sections: CaseSection[]): SectionS
   for (const sec of sections) {
     const x = d[sec.id];
     if (!x || x.score == null) continue;
-    const ww = x.went_well.trim(), ti = x.to_improve.trim();
-    if (ww.length > 4000 || ti.length > 4000) return null;
-    out.push({ section_id: sec.id, score: x.score, went_well: ww || null, to_improve: ti || null });
+    const ww = x.went_well.trim();
+    if (ww.length > 4000 || pointsError(x.improvements)) return null;
+    out.push({ section_id: sec.id, score: x.score, went_well: ww || null,
+      improvements: x.improvements.filter(p => p.text.trim()).map(p => ({ id: p.id, text: p.text.trim() })) });
   }
   return out;
+}
+
+export function scorecardError(drafts: ScoreDrafts) {
+  for (const d of Object.values(drafts)) {
+    if (d.score == null) continue;
+    if (d.went_well.trim().length > 4000) return 'Please use 4,000 characters or fewer for section notes.';
+    const error = pointsError(d.improvements);
+    if (error) return error;
+  }
+  return undefined;
 }
 
 const sorted = (s: CaseSection[] | undefined) => [...(s ?? [])].sort((a, b) => a.display_order - b.display_order);
@@ -106,15 +119,14 @@ export function ScorecardEditor({ drafts, onChange, disabled, query, error }: {
                 <SelectedLevel scope={String(sec.id)} score={d.score} testid={`text-section-level-${sec.id}`} />
                 {d.open && (
                   <div className="mt-3 grid gap-3 md:grid-cols-2">
-                    {(['went_well', 'to_improve'] as const).map(k => (
-                      <label key={k} className="block space-y-1">
-                        <span className="text-xs font-semibold">{k === 'went_well' ? 'What went well' : 'What to improve'}</span>
-                        <textarea rows={3} disabled={disabled} value={d[k]} data-testid={`input-section-${sec.id}-${k.replace('_', '-')}`}
-                          onChange={e => patch(sec.id, { [k]: e.target.value })}
+                      <label className="block space-y-1">
+                        <span className="text-xs font-semibold">What went well</span>
+                        <textarea rows={3} disabled={disabled} value={d.went_well} data-testid={`input-section-${sec.id}-went-well`}
+                          onChange={e => patch(sec.id, { went_well: e.target.value })}
                           className="ip-focus block w-full min-h-11 rounded-lg border bg-white px-3 py-2 text-base hover:border-[color:var(--navy)]" />
-                        <span className="block text-right text-xs text-muted-foreground tabular-nums">{d[k].trim().length}/4000</span>
+                        <span className="block text-right text-xs text-muted-foreground tabular-nums">{d.went_well.trim().length}/4000</span>
                       </label>
-                    ))}
+                    <ImprovementPoints sectionId={sec.id} points={d.improvements} onChange={improvements => patch(sec.id, { improvements })} disabled={disabled} />
                   </div>
                 )}
               </li>
@@ -141,6 +153,17 @@ function Badge({ score }: { score: number | null }) {
 const Note = ({ v }: { v: string | null | undefined }) =>
   v ? <span className="whitespace-pre-wrap break-words">{v}</span> : <span className="text-muted-foreground">-</span>;
 
+function ImprovementList({ score, sessionId, sectionId, name }: {
+  score?: SectionScore; sessionId?: number; sectionId: number; name: string;
+}) {
+  if (!score?.improvements.length) return <Note v={null} />;
+  return <ul className="list-disc space-y-3 pl-4">{score.improvements.map(p =>
+    <li key={p.id} className="break-words [overflow-wrap:anywhere]" data-testid={`improvement-point-${p.id}`}>
+      <span className="whitespace-pre-wrap">{p.text}</span>
+      {sessionId != null && <AddNoteButton sessionId={sessionId} sectionId={sectionId} pointId={p.id} label={`${name}: ${p.text}`} />}
+    </li>)}</ul>;
+}
+
 export function ScorecardView({ scores, sessionId }: { scores: SectionScore[]; sessionId?: number }) {
   const q = useCaseSections();
   const byId = new Map(scores.map(s => [s.section_id, s]));
@@ -164,7 +187,7 @@ export function ScorecardView({ scores, sessionId }: { scores: SectionScore[]; s
                   <td className="py-3 pr-3"><span className="block font-semibold">{r.name}</span>{r.sub && <span className="block text-xs text-muted-foreground" data-testid={`text-scorecard-subtitle-${r.id}`}>{r.sub}</span>}</td>
                   <td className="py-3 pr-3"><Badge score={r.s?.score ?? null} />{r.s && <span className="mt-1 block text-xs text-muted-foreground" data-testid={`text-scorecard-level-${r.id}`}>{LABEL[r.s.score]}</span>}</td>
                   <td className="py-3 pr-3"><Note v={r.s?.went_well} /></td>
-                  <td className="py-3"><Note v={r.s?.to_improve} />{sessionId != null && r.s?.to_improve && <AddNoteButton sessionId={sessionId} sectionId={r.id} label={r.name} />}</td>
+                  <td className="py-3"><ImprovementList score={r.s} sessionId={sessionId} sectionId={r.id} name={r.name} /></td>
                 </tr>
               ))}
             </tbody>
@@ -174,10 +197,10 @@ export function ScorecardView({ scores, sessionId }: { scores: SectionScore[]; s
               <li key={r.id} data-testid={`card-scorecard-${r.id}`} className="rounded-lg border p-3 text-sm"
                 style={{ borderLeft: `4px solid ${r.s ? `var(--score-${r.s.score})` : 'hsl(var(--border))'}` }}>
                 <div className="flex items-center justify-between gap-2"><span className="min-w-0"><span className="block font-semibold">{r.name}</span>{r.sub && <span className="block text-xs text-muted-foreground">{r.sub}</span>}</span><span className="shrink-0 inline-flex items-center gap-2">{r.s && <span className="text-xs text-muted-foreground">{LABEL[r.s.score]}</span>}<Badge score={r.s?.score ?? null} /></span></div>
-                {r.s && (r.s.went_well || r.s.to_improve) && (
+                {r.s && (r.s.went_well || r.s.improvements.length > 0) && (
                   <dl className="mt-2 space-y-2">
                     <div><dt className="text-xs font-semibold text-muted-foreground">What went well</dt><dd><Note v={r.s.went_well} /></dd></div>
-                    <div><dt className="text-xs font-semibold text-muted-foreground">What to improve</dt><dd><Note v={r.s.to_improve} />{sessionId != null && r.s.to_improve && <AddNoteButton sessionId={sessionId} sectionId={r.id} label={r.name} />}</dd></div>
+                    <div><dt className="text-xs font-semibold text-muted-foreground">What to improve</dt><dd><ImprovementList score={r.s} sessionId={sessionId} sectionId={r.id} name={r.name} /></dd></div>
                   </dl>
                 )}
               </li>

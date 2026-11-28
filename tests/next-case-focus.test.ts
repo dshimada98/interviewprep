@@ -32,7 +32,10 @@ async function account(): Promise<Actor> {
 async function create(a: Actor, day: number, scores: Score[] = [], type = caseType) {
   const result = await a.agent.post('/api/sessions').set('X-CSRF-Token', a.token).send({
     question_type_id: type, session_date: `2025-10-${String(day).padStart(2, '0')}`,
-    prompt: `Focus case ${day}`, format: 'solo', overall_score: 4, section_scores: scores,
+    prompt: `Focus case ${day}`, format: 'solo', overall_score: 4,
+    section_scores: scores.map(({ to_improve, ...score }) => ({
+      ...score, improvements: to_improve ? [{ text: to_improve }] : [],
+    })),
   }).expect(201);
   return result.body.id as number;
 }
@@ -109,11 +112,11 @@ describe('next-case focus from private recent case scores', () => {
     const result = await focus(a);
     expect(result.map(s => s.section_id)).toEqual([math, framework]);
     expect(result.map(s => [s.average_score, s.scored_count, s.case_count])).toEqual([[2, 5, 5], [2, 4, 5]]);
-    expect(result[0].note).toEqual({
+    expect(result[0].note).toMatchObject({
       text: 'Check units before calculating.', session_id: mathNoteSession,
       session_date: '2025-10-04', prompt: 'Focus case 4',
     });
-    expect(result[1].note).toEqual({
+    expect(result[1].note).toMatchObject({
       text: 'Older framework improvement', session_id: older,
       session_date: '2025-10-01', prompt: 'Focus case 1',
     });

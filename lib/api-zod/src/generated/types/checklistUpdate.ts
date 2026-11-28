@@ -7,7 +7,10 @@
  */
 
 export interface ChecklistUpdate {
-  /** @maxLength 200 */
+  /**
+     * Point-origin items allow 300 characters; other items retain the 200-character limit.
+     * @maxLength 300
+     */
   text?: string;
   done?: boolean;
 }

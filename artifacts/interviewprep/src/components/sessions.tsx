@@ -24,7 +24,7 @@ import { ExportButton } from './export-button';
 import { ClearFilters, FinderControls, useSessionFinder } from './session-finder';
 import { STAR_ERROR, StarButton, useStarToggle, type StarToggle } from './session-stars';
 import { AddNoteButton } from './checklist';
-import { ScorecardEditor, ScorecardView, draftsFrom, draftsToInput, useCaseSections, type ScoreDrafts } from './scorecard';
+import { ScorecardEditor, ScorecardView, draftsFrom, draftsToInput, scorecardError, useCaseSections, type ScoreDrafts } from './scorecard';
 
 const FORMATS = [
   { v: 'solo', label: 'Solo' },
@@ -555,7 +555,7 @@ function SessionForm({ initial, submitLabel, busy, onSubmit, cancelHref, serverE
     const sc = sections.data ? draftsToInput(drafts, sections.data) : null;
     if (!sc) {
       focusErrors.current = true;
-      setErrs(sections.data ? { section_scores: 'Please use 4,000 characters or fewer for section notes.' }
+      setErrs(sections.data ? { section_scores: scorecardError(drafts) ?? 'Please check the section notes.' }
         : { form: 'Please load the case sections before saving.' });
       return;
     }

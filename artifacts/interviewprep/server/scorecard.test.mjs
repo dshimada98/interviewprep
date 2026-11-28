@@ -45,7 +45,7 @@ test('case scorecard seeding, privacy, atomic replacement and database constrain
     await t.test('create saves scored sections only, ordered, with trimmed notes', async () => {
       const result = await write(a, 'post', '/api/sessions', {
         ...base, section_scores: [
-          { section_id: sections[3].id, score: 2, to_improve: '  Check units  ' },
+          { section_id: sections[3].id, score: 2, improvements: [{ text: '  Check units  ' }] },
           { section_id: sections[0].id, score: 4, went_well: ' Clear opening ' },
         ],
       }).expect(201);
@@ -53,7 +53,8 @@ test('case scorecard seeding, privacy, atomic replacement and database constrain
       assert.equal(session.section_scores.length, 2);
       assert.deepEqual(session.section_scores.map(row => row.section_name), ['Introduction', 'Math']);
       assert.equal(session.section_scores[0].went_well, 'Clear opening');
-      assert.equal(session.section_scores[1].to_improve, 'Check units');
+      assert.equal(session.section_scores[1].improvements[0].text, 'Check units');
+      assert.equal(session.section_scores[1].to_improve, null);
       assert.equal((await pool.query('SELECT count(*)::int AS n FROM section_scores WHERE session_id=$1', [session.id])).rows[0].n, 2);
       assert.deepEqual((await a.agent.get(`/api/sessions/${session.id}`).expect(200)).body, session);
     });

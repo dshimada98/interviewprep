@@ -49,6 +49,8 @@ export * from './rubricEdit';
 export * from './rubricEntry';
 export * from './rubricScope';
 export * from './scoreLevelName';
+export * from './sectionImprovement';
+export * from './sectionImprovementInput';
 export * from './sectionProgress';
 export * from './sectionProgressCase';
 export * from './sectionProgressScore';

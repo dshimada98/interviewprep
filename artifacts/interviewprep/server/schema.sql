@@ -153,6 +153,16 @@ CREATE TABLE IF NOT EXISTS section_scores (
   UNIQUE (session_id, section_id)
 );
 CREATE INDEX IF NOT EXISTS section_scores_section_id_idx ON section_scores (section_id);
+ALTER TABLE section_scores ADD COLUMN IF NOT EXISTS improvements_migrated_at TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS section_improvements (
+  id SERIAL PRIMARY KEY,
+  section_score_id INTEGER NOT NULL REFERENCES section_scores(id) ON DELETE CASCADE,
+  text TEXT NOT NULL CHECK (text ~ '[^[:space:]]' AND length(text) <= 300),
+  position INTEGER NOT NULL CHECK (position BETWEEN 1 AND 15),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (section_score_id, position) DEFERRABLE INITIALLY DEFERRED
+);
 
 CREATE TABLE IF NOT EXISTS stars (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -180,3 +190,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS checklist_items_source_note_idx
 CREATE INDEX IF NOT EXISTS checklist_items_user_state_idx
   ON checklist_items (user_id, done, created_at DESC);
 CREATE INDEX IF NOT EXISTS checklist_items_source_session_idx ON checklist_items (source_session_id);
+ALTER TABLE checklist_items ADD COLUMN IF NOT EXISTS source_improvement_id INTEGER
+  REFERENCES section_improvements(id) ON DELETE SET NULL;
+ALTER TABLE checklist_items ADD COLUMN IF NOT EXISTS from_point BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE checklist_items DROP CONSTRAINT IF EXISTS checklist_items_text_check;
+ALTER TABLE checklist_items ADD CONSTRAINT checklist_items_text_check
+  CHECK (text ~ '[^[:space:]]' AND length(text) <= CASE WHEN from_point THEN 300 ELSE 200 END);
+DROP INDEX IF EXISTS checklist_items_source_note_idx;
+CREATE UNIQUE INDEX checklist_items_source_note_idx
+  ON checklist_items (user_id, source_session_id, coalesce(section_id, 0))
+  WHERE source_session_id IS NOT NULL AND NOT from_point;
+CREATE UNIQUE INDEX IF NOT EXISTS checklist_items_source_point_idx
+  ON checklist_items (user_id, source_improvement_id) WHERE source_improvement_id IS NOT NULL;

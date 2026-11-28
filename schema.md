@@ -1,9 +1,9 @@
 # InterviewPrep database schema — Features 1–13
 
 The application's SQL source of truth is
-`artifacts/interviewprep/server/schema.sql`. There are ten product tables
+`artifacts/interviewprep/server/schema.sql`. There are eleven product tables
 (`users`, `question_types`, `practice_sessions`, `case_sections`, and
-`section_scores`, `stars`, `stories`, `case_books`, `checklist_items`, and `rubric_entries`) plus the existing technical `login_sessions` table used for
+`section_scores`, `section_improvements`, `stars`, `stories`, `case_books`, `checklist_items`, and `rubric_entries`) plus the existing technical `login_sessions` table used for
 authentication. Behavioral practice sessions may optionally link to an owned story.
 
 ## users
@@ -175,16 +175,18 @@ that the referenced user still exists before allowing protected API access.
 | --- | --- | --- |
 | id | integer (`SERIAL`) | Primary key |
 | user_id | integer | Required FK to users.id, ON DELETE CASCADE |
-| text | text | Required, nonblank, up to 200 characters |
+| text | text | Required, nonblank, up to 200 characters, or 300 for point-origin items |
 | section_id | integer, nullable | Optional FK to case_sections.id |
 | source_session_id | integer, nullable | Optional FK to practice_sessions.id, ON DELETE SET NULL |
 | from_note | boolean | Required, default false; retains provenance after source deletion |
+| source_improvement_id | integer, nullable | Optional FK to section_improvements.id, ON DELETE SET NULL |
+| from_point | boolean | Required, default false; keeps point copies distinct even after source deletion |
 | done | boolean | Required, default false |
 | created_at | timestamp with time zone | Required, defaults to now() |
 | done_at | timestamp with time zone, nullable | Set when done, cleared when undone |
 
 The database enforces a unique `(user_id, source_session_id,
-coalesce(section_id, 0))` for non-null source sessions. Thus the overall note
+coalesce(section_id, 0))` for non-null source sessions on non-point items. Thus the overall note
 (no section) and each section note have separate identities. Concurrent requests
 for the same note return the existing item, preserving its edited text and
 completion state, rather than inserting a duplicate. Manual items have no source
@@ -195,8 +197,10 @@ token. Ownership comes from the server session, never request input. Foreign
 items and source sessions return `404 {"message":"Item not found"}`.
 `GET` returns open items newest first, the ten most recently completed items,
 the full completed count, and note membership including older completed items.
-`POST` accepts text and an optional section, or a source session plus optional
-section; source text is copied on the server. Blank or over-200-character notes
+`POST` accepts text and an optional section, a source session for its overall
+note, or a source session and `source_improvement_id` for a section point.
+Source text is copied on the server; point copies are unique per point, not per
+section. Existing whole-section copies remain unchanged. Blank or over-limit notes
 return the same friendly text validation errors rather than silently truncating.
 `PATCH /:id` edits text and/or toggles done with its timestamp. `DELETE /:id`
 deletes one item; `DELETE /completed` deletes only this user's completed items.
@@ -499,7 +503,8 @@ columns are read from this table, not a fixed list.
 | section_id | integer | Required foreign key to `case_sections.id` |
 | score | integer | Required; database check restricts to 1–5 |
 | went_well | text | Optional section-level notes |
-| to_improve | text | Optional section-level notes |
+| to_improve | text | Read-only backup of the original section note; new saves never write it |
+| improvements_migrated_at | timestamptz | Marks completed conversion or a new-model save; prevents resurrecting old notes |
 
 **A practice session has many section scores, at most one per case section.**
 The database enforces a unique `(session_id, section_id)` pair. A case section
@@ -518,7 +523,7 @@ POST and PUT accept an optional `section_scores` array:
 ```json
 {
   "section_scores": [
-    {"section_id": 1, "score": 4, "went_well": "Clear opening", "to_improve": null}
+    {"section_id": 1, "score": 4, "went_well": "Clear opening", "improvements": [{"text": "State the hypothesis first"}]}
   ]
 }
 ```
@@ -527,8 +532,10 @@ The ID is illustrative. The rest of the normal session fields are still
 required. The client sends only scored sections; N/A sections are omitted.
 
 The server opens one transaction, validates input and reference IDs, writes the
-parent, deletes that session's old section scores, and inserts its currently
-scored sections. It commits only after all steps succeed. A failure restores
+parent, upserts its scored sections, and removes sections now marked N/A.
+It replaces each section's ordered improvement list in the same transaction,
+preserving IDs of retained points and keeping the legacy backup untouched.
+It commits only after all steps succeed. A failure restores
 the original parent and all old scores; partial cards are never committed.
 Editing locks the owned parent row first, so concurrent edits cannot interleave
 their replacements. The unique constraint provides a second defense against
@@ -539,7 +546,7 @@ type to Behavioral sends an empty score array and clears its section scores.
 The server rejects nonempty score arrays on Behavioral sessions.
 
 GET `/api/sessions/:id`, POST, and PUT return `section_scores`, sorted by section
-`display_order`. Each scored row includes `id`, `section_id`, `score`, notes,
+`display_order`. Each scored row includes `id`, `section_id`, `score`, `improvements`, notes,
 `section_name`, and `display_order`. The detail read uses one ownership-scoped
 SQL statement for a consistent snapshot. The list remains a lightweight summary.
 
@@ -684,6 +691,83 @@ Session list/detail responses include current `story_id` and `story_title`.
 The database's `ON DELETE SET NULL` preserves practice sessions, overall scores
 and stars when a story is removed. Deleting a user cascades owned stories as well
 as their existing practice data.
+
+## section_improvements — ordered private section points
+
+| Column | PostgreSQL type | Rules |
+| --- | --- | --- |
+| id | integer (`SERIAL`) | Primary key; retained when an existing point is edited or reordered |
+| section_score_id | integer | Required FK to `section_scores.id`, `ON DELETE CASCADE` |
+| text | text | Required, nonblank, at most 300 characters |
+| position | integer | 1–15, order within the section |
+| created_at | timestamptz | Required; defaults to `now()` |
+
+`(section_score_id, position)` is unique and deferred until commit so a single
+transaction can reorder retained points safely. Session create/edit accepts
+`improvements: [{id?, text}, ...]` for each scored section. Empty/whitespace-only
+boxes are removed before enforcing the 15-point maximum. An overlong point
+returns `Please keep each point under 300 characters.`; too many nonblank points
+returns `That's a lot of points for one section. Try combining a few.` in
+`errors.section_scores`. Point IDs on edit must belong to that exact section of
+the owned parent session; foreign/missing IDs return the same session 404.
+There are no independent improvement-point endpoints.
+
+Existing IDs are retained when supplied. When IDs are omitted, exact unchanged
+texts are matched to existing points in order, making repeated saves stable.
+Unsubmitted points are removed. N/A removes the section score and cascades to
+its points. `went_well` and all overall session notes remain single text fields.
+
+### One-time legacy conversion
+
+Apply the updated `server/schema.sql`, then run, before starting the updated app:
+
+```sh
+node artifacts/interviewprep/server/migrate-section-improvements.mjs
+```
+
+The command reports counts of split notes, single notes, empty rows and created
+points. It leaves `section_scores.to_improve` unchanged as a read-only backup:
+
+- If a note contains lines beginning with a number plus period, `-`, `*`, or
+  `•`, each marked point becomes an item with the marker removed. Blank lines
+  are ignored, and unmarked continuation lines stay with the preceding point.
+  Unmarked text before the first marker is retained as its own initial point.
+- Otherwise the whole trimmed note becomes one item, preserving internal lines.
+- Original order is retained. A transaction and a migration timestamp on each
+  section score prevent duplicates on rerun, even after a user clears all points.
+  New-model saves also set this timestamp so a backup is never re-imported.
+- Any legacy note exceeding 15 points or containing a point over 300 characters
+  aborts and rolls back the conversion with an explicit review message. Nothing
+  is truncated, silently split further, or deleted.
+
+### Checklist, focus, search and export
+
+Checklist rows add nullable `source_improvement_id` (FK to the point, `ON DELETE
+SET NULL`) and immutable server-derived `from_point` (default false).
+The point-origin flag survives deletion to keep removed-point copies separate
+from legacy whole-section copies. Unique `(user_id, source_improvement_id)` for
+nonnull point IDs prevents duplicate adds per point. The existing source-note
+index now applies only to non-point items. No existing checklist text, done
+state, dates, or links are migrated or rewritten.
+
+Point copying verifies the owned source session and exact point/section, and
+copies text on the server. A 300-character point fits without truncation:
+point-origin checklist items allow 300 characters, including edits after source
+deletion; manual items and legacy overall-note copies retain their 200-character
+limit. Checklist membership includes point ID and origin so different points
+in one section remain independently addable.
+
+Next-case focus keeps all existing section-selection and averaging rules. Its
+source is the latest case with points for that section; `note.points` contains
+the first three ordered points and `note.point_count` gives the total for the
+`+N more` link. Session search matches current point text, not the stale backup.
+The Excel Section notes sheet has Date, Prompt, Section, Score, What went well,
+and Improvement point, one row per point; scored sections without points retain
+one row with an empty point cell.
+
+`tests/section-improvements.test.ts` covers ordered create/edit, stable IDs,
+empty boxes and limits, safe/idempotent conversion, unchanged backup/checklist
+rows, per-point checklist retries, ownership, N/A deletion, search, focus and export.
 
 ## rubric_entries — shared defaults and private overrides
 

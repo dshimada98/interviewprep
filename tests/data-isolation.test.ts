@@ -229,7 +229,7 @@ describe('practice-session data isolation', () => {
       case_book_id: book.id, case_book_publication_year: 2025, case_style: 'interviewer_led', format: 'partner', overall_score: 3,
       went_well: '=HYPERLINK("https://example.test","literal text")', to_improve: 'Summarize recommendation',
       section_scores: sections.slice(0, 3).map((s: { id: number }, i: number) =>
-        ({ section_id: s.id, score: [2, 3, 5][i], went_well: '=2+2', to_improve: `Section action ${i}` })),
+        ({ section_id: s.id, score: [2, 3, 5][i], went_well: '=2+2', improvements: [{ text: `Section action ${i}` }] })),
     }).expect(201)).body;
     await a.agent.post(`/api/sessions/${first.id}/star`).set('X-CSRF-Token', a.csrfToken).expect(204);
     await a.agent.post('/api/sessions').set('X-CSRF-Token', a.csrfToken).send({
@@ -323,7 +323,7 @@ describe('practice-session data isolation', () => {
     const session = (await a.agent.post('/api/sessions').set('X-CSRF-Token', a.csrfToken).send({
       question_type_id: types.case[0].id, session_date: '2025-10-28', prompt: 'Coffee chain profitability',
       format: 'solo', overall_score: 3, to_improve: 'Summarize the recommendation',
-      section_scores: [{ section_id: section, score: 2, to_improve: 'Clarify the objective first' }],
+      section_scores: [{ section_id: section, score: 2, improvements: [{ text: 'Clarify the objective first' }] }],
     }).expect(201)).body;
     for (const method of ['patch', 'delete'] as const) {
       const r = await b.agent[method](`/api/checklist/${own.id}`).set('X-CSRF-Token', b.csrfToken)
@@ -354,10 +354,13 @@ describe('practice-session data isolation', () => {
       question_type_id: types.case[0].id, session_date: '2025-10-28', prompt: 'Coffee chain profitability',
       format: 'solo', overall_score: 3, to_improve: '  Summarize the recommendation  ',
       section_scores: sections.slice(0, 2).map((s: { id: number }, i: number) =>
-        ({ section_id: s.id, score: 2, to_improve: i ? 'Check the units' : 'Clarify the objective' })),
+        ({ section_id: s.id, score: 2, improvements: [{ text: i ? 'Check the units' : 'Clarify the objective' }] })),
     }).expect(201)).body;
     const note = (section_id: number | null) => a.agent.post('/api/checklist').set('X-CSRF-Token', a.csrfToken)
-      .send({ source_session_id: session.id, section_id, text: 'Never trust supplied note text', from_note: false });
+      .send({ source_session_id: session.id, section_id,
+        source_improvement_id: section_id === null ? null : session.section_scores
+          .find((s: { section_id: number }) => s.section_id === section_id).improvements[0].id,
+        text: 'Never trust supplied note text', from_note: false });
     const [one, two] = await Promise.all([note(null).expect(200), note(null).expect(200)]);
     expect(one.body.id).toBe(two.body.id);
     expect(one.body.text).toBe('Summarize the recommendation');
@@ -381,8 +384,9 @@ describe('practice-session data isolation', () => {
     expect((await note(null).expect(200)).body.id).toBe(one.body.id);
     await expect(pool.query(`INSERT INTO checklist_items(user_id,text,source_session_id)
       VALUES ($1,'Duplicate overall',$2)`, [a.id, session.id])).rejects.toMatchObject({ code: '23505' });
-    await expect(pool.query(`INSERT INTO checklist_items(user_id,text,source_session_id,section_id)
-      VALUES ($1,'Duplicate section',$2,$3)`, [a.id, session.id, sections[0].id])).rejects.toMatchObject({ code: '23505' });
+    await expect(pool.query(`INSERT INTO checklist_items(user_id,text,source_session_id,section_id,source_improvement_id,from_point)
+      VALUES ($1,'Duplicate point',$2,$3,$4,true)`, [a.id, session.id, sections[0].id,
+      session.section_scores[0].improvements[0].id])).rejects.toMatchObject({ code: '23505' });
     const list = (await a.agent.get('/api/checklist').expect(200)).body;
     expect(list.note_keys).toHaveLength(3);
     await a.agent.delete(`/api/sessions/${session.id}`).set('X-CSRF-Token', a.csrfToken).expect(204);
@@ -417,8 +421,8 @@ describe('practice-session data isolation', () => {
     }).expect(201)).body;
     const oldNote = (await add({ source_session_id: source.id }).expect(200)).body;
     await a.agent.patch(`/api/checklist/${oldNote.id}`).set('X-CSRF-Token', a.csrfToken).send({ done: true }).expect(200);
-    expect((await add({ source_session_id: source.id, section_id: sections[0].id }).expect(400)).body.errors.text)
-      .toBe('Please write what you want to work on.');
+    expect((await add({ source_session_id: source.id, section_id: sections[0].id }).expect(400)).body.errors.source_improvement_id)
+      .toBe('Please choose an improvement point.');
     await pool.query('UPDATE practice_sessions SET to_improve=$1 WHERE id=$2 AND user_id=$3',
       ['x'.repeat(201), source.id, a.id]);
     // No truncation: a different, over-limit source note is rejected explicitly.
@@ -438,7 +442,7 @@ describe('practice-session data isolation', () => {
     expect(list.completed).toHaveLength(10);
     expect(list.completed[0].text).toBe('Completed 11');
     expect(list.completed[9].text).toBe('Completed 2');
-    expect(list.note_keys).toContainEqual({ source_session_id: source.id, section_id: null });
+    expect(list.note_keys).toContainEqual({ source_session_id: source.id, section_id: null, source_improvement_id: null, from_point: false });
     expect(list.completed.some((i: { id: number }) => i.id === restoredNote.id)).toBe(false);
     expect(list.open.map((i: { id: number }) => i.id)).toEqual([first.id]);
     await a.agent.delete('/api/checklist/completed').set('X-CSRF-Token', a.csrfToken).expect(204);

@@ -713,10 +713,19 @@ components:
           $ref: "#/components/schemas/NextCaseFocusNote"
     NextCaseFocusNote:
       type: [object, "null"]
-      required: [text, session_id, session_date, prompt]
+      required: [text, session_id, session_date, prompt, points, point_count]
       properties:
+        points:
+          type: array
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/SectionImprovement"
+        point_count:
+          type: integer
+          description: Total points in this source section; points contains only the first three.
         text:
           type: string
+          description: Plain-text joined points for the Excel summary.
         session_id:
           type: integer
         session_date:
@@ -738,20 +747,23 @@ components:
         text: {type: string, maxLength: 200}
         section_id: {type: [integer, "null"]}
         source_session_id: {type: [integer, "null"]}
+        source_improvement_id: {type: [integer, "null"]}
     ChecklistUpdate:
       type: object
       properties:
-        text: {type: string, maxLength: 200}
+        text: {type: string, maxLength: 300, description: Point-origin items allow 300 characters; other items retain the 200-character limit.}
         done: {type: boolean}
     ChecklistNoteKey:
       type: object
-      required: [source_session_id, section_id]
+      required: [source_session_id, section_id, source_improvement_id, from_point]
       properties:
         source_session_id: {type: integer}
         section_id: {type: [integer, "null"]}
+        source_improvement_id: {type: [integer, "null"]}
+        from_point: {type: boolean}
     ChecklistItem:
       type: object
-      required: [id, user_id, text, section_id, source_session_id, from_note, done, created_at, done_at, section_name, source_session_date, source_session_prompt]
+      required: [id, user_id, text, section_id, source_session_id, source_improvement_id, from_point, from_note, done, created_at, done_at, section_name, source_session_date, source_session_prompt]
       properties:
         id: {type: integer}
         user_id: {type: integer}
@@ -759,6 +771,8 @@ components:
         section_id: {type: [integer, "null"]}
         source_session_id: {type: [integer, "null"]}
         from_note: {type: boolean}
+        from_point: {type: boolean}
+        source_improvement_id: {type: [integer, "null"]}
         done: {type: boolean}
         created_at: {type: string}
         done_at: {type: [string, "null"]}
@@ -943,6 +957,27 @@ components:
           type: string
         display_order:
           type: integer
+    SectionImprovementInput:
+      type: object
+      required: [text]
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: Retain the ID of an existing point when editing; omit for a new point.
+        text:
+          type: string
+          maxLength: 300
+    SectionImprovement:
+      allOf:
+        - $ref: "#/components/schemas/SectionImprovementInput"
+        - type: object
+          required: [id, position, created_at]
+          properties:
+            id: {type: integer}
+            position: {type: integer}
+            created_at: {type: string}
     SectionScoreInput:
       type: object
       required: [section_id, score]
@@ -958,15 +993,25 @@ components:
         went_well:
           type: [string, "null"]
           maxLength: 4000
-        to_improve:
-          type: [string, "null"]
-          maxLength: 4000
+        improvements:
+          type: array
+          description: Ordered points; empty text is ignored, at most 15 nonblank points.
+          items:
+            $ref: "#/components/schemas/SectionImprovementInput"
     SectionScore:
       allOf:
         - $ref: "#/components/schemas/SectionScoreInput"
         - type: object
-          required: [id, section_name, display_order]
+          required: [id, section_name, display_order, improvements]
           properties:
+            improvements:
+              type: array
+              items:
+                $ref: "#/components/schemas/SectionImprovement"
+            to_improve:
+              type: [string, "null"]
+              readOnly: true
+              description: Original section note retained only as a read-only backup; use improvements.
             id:
               type: integer
             section_name:
